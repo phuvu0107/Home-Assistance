@@ -1,0 +1,22 @@
+Hometide personal license
+
+Copyright (c) 2026 the Hometide author. All rights reserved.
+
+By buying Hometide you get a license to:
+- install and run it for your own household, on as many of your own screens and phones as you like;
+- host it on your own website or hosting account for that household;
+- change the files for your own use.
+
+You may not:
+- share, resell, sublicense or give away the files, changed or unchanged;
+- host it as a service for other households or people outside your home;
+- remove this notice.
+
+Hometide comes "as is", without warranty of any kind. The author is not liable for any loss of
+data or other damage that comes from using it. Your household's data is stored in your own
+Firebase project and on your own devices; you are responsible for it.
+
+Included third-party parts keep their own licenses:
+- Archivo font: SIL Open Font License 1.1 (fonts/OFL-Archivo.txt).
+- Loaded from the web when used: Firebase JavaScript SDK (Apache 2.0) and tesseract.js (Apache 2.0)
+  for reading receipts.

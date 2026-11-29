@@ -25,8 +25,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     env:
-      # PG&E energy sync is paused. Put back `secrets.PGE_USERNAME != ''` to turn it on again.
-      HAS_PGE: false
+      # PG&E energy is an optional extra: on only when the ENERGY_ON repository variable is
+      # 'true' and the PG&E secrets are there (Settings › Secrets and variables › Actions).
+      HAS_PGE: ${{ vars.ENERGY_ON == 'true' && secrets.PGE_USERNAME != '' }}
+      # The summary email row shows only when the email job can send (its secrets are set).
+      HAS_EMAIL: ${{ secrets.EMAIL_SMTP_USER != '' && secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
     steps:
       - uses: actions/checkout@v4
       - id: pages
@@ -34,7 +37,7 @@ jobs:
       - name: Collect site files
         run: |
           mkdir -p _site/data
-          cp -r index.html styles.css app.js icons.js people.js schedule.js alerts.js firebase.js account.js admin.js social.js receipt.js receipt-words.js sync.js photos.js archive.js sync-config.js health.js health-config.js feedback-config.js sw.js manifest.webmanifest icons avatars fonts _site/
+          cp -r index.html styles.css app.js icons.js people.js schedule.js alerts.js firebase.js account.js admin.js social.js receipt.js receipt-words.js sync.js photos.js archive.js sync-config.js health.js health-config.js feedback-config.js extras-config.js sw.js manifest.webmanifest icons avatars fonts _site/
           # Open screens check this and reload themselves after a deploy.
           echo "${{ github.sha }}" > _site/version.txt
       - name: Add household sync config
@@ -51,6 +54,9 @@ jobs:
           FEEDBACK_EMAIL: ${{ secrets.FEEDBACK_EMAIL }}
         run: |
           python3 -c "import json, os; print('export default ' + json.dumps(os.environ.get('FEEDBACK_EMAIL', '').strip() or None) + ';')" > _site/feedback-config.js
+      - name: Turn optional extras on or off
+        run: |
+          python3 -c "import json, os; print('export default ' + json.dumps({'energy': os.environ['HAS_PGE'] == 'true', 'email': os.environ['HAS_EMAIL'] == 'true'}) + ';')" > _site/extras-config.js
       - uses: actions/setup-python@v5
         if: env.HAS_PGE == 'true'
         with:
