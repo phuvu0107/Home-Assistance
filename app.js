@@ -5,6 +5,7 @@ import { FRIDGE_CATS, guessCat, learnFromReceipt, readExpense, readReceipt } fro
 import { healthAvailable, preloadGoogle, readDays, signIn, signOut, SignInExpired } from './health.js';
 import { alertRecipients, alertTopicOf, bucketAlert, newAlertTopic, sendAlerts, testAlert, thanksAlert } from './alerts.js';
 import FEEDBACK_EMAIL from './feedback-config.js';
+import EXTRAS from './extras-config.js';
 import { adminRulesPublished, fmtBytes, isAdmin, loadAdmin, monitors, shortId, worst } from './admin.js';
 import { acceptFriend, addComment, addFriend, addPost, closeReports, COMMENT_MAX, createGroupInvite, deleteDocAt, dropRequest, friendsGate, householdFeed, householdIds, GROUP_NAME_MAX, groupMoney, joinGroup, leaveGroup, loadReports, myGroups, myProfile, POST_MAX, renameGroup, REPORT_REASONS, reportPost, saveGroupItem, setHidden, setLike, setMyName, showAllPosts, startGroup, unfriend, visibleFeed, watchComments, watchFriends, watchGroup, watchPosts } from './social.js';
 import { collagePick, createPhotos, drawCollage, shrink } from './photos.js';
@@ -18,9 +19,12 @@ import { boxChoices, boxesForMonth, boxForDay, boxStats, categoryTotals, cleanBo
 const STORE_KEY = 'home-dashboard.v2';
 const WEATHER_KEY = 'home-dashboard.weather.v1';
 const ENERGY_KEY = 'home-dashboard.energy.v1';
-// PG&E energy is switched off for now (no Energy page, Home card, Settings row or sync).
-// The code stays so it can come back: set this to true and turn the sync back on in pages.yml.
-const ENERGY_ON = false;
+// PG&E energy is an optional extra, off unless a copy turns it on (extras-config.js, written at
+// deploy from the ENERGY_ON repository variable). Off means no Energy page, Home card or Settings row.
+const ENERGY_ON = EXTRAS?.energy === true;
+// The summary email: an extra that needs the email job and its secrets (deploy turns it on when
+// they are there). Off hides its Settings row, since nothing would send it.
+const EMAIL_ON = EXTRAS?.email === true;
 
 // The people in the household: state.members, synced like everything else, so each household
 // names its own (see people.js). `color` picks one of the c-* color families; `avatar` is an
@@ -3526,19 +3530,28 @@ const gogIcon = '<svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><pat
 const gateNote = () => (houseNote ? `<div class="sync-banner">${icon('users')}<span>${esc(houseNote)}</span></div>` : '');
 const gateWho = (u) => `<p class="hint gate-who">Signed in as <b>${esc(u.email || u.name)}</b> · <button class="link" data-action="acct-signout">Use a different account</button></p>`;
 const gateBack = '<button class="gate-back" data-action="gate-back">' + icon('chevron') + 'Back</button>';
-const setupRow = (i, v = '') => `<input class="input" data-setup-name maxlength="24" autocomplete="off" placeholder="${i ? 'Another name' : 'Your name'}" aria-label="Name ${i + 1}" value="${esc(v)}">`;
+// One person on the getting-in page: a color dot (tap it for the next color) and their name.
+const setupRow = (i, v = '', color = PERSON_COLORS[i % PERSON_COLORS.length]) => `<div class="setup-row">
+  <button type="button" class="setup-dot" data-action="setup-color" data-color="${color}" style="background:var(--${color}-fg)" aria-label="Color for name ${i + 1}: ${color}. Tap to change"></button>
+  <input class="input" data-setup-name maxlength="24" autocomplete="off" placeholder="${i ? 'Another name' : 'Your name'}" aria-label="Name ${i + 1}" value="${esc(v)}"></div>`;
 const namesBox = (first = '') => `<div class="setup-names" id="setup-names">${[0, 1].map((i) => setupRow(i, i ? '' : first)).join('')}</div>
+  <p class="hint setup-dot-hint">Tap a dot to pick someone's color.</p>
   <button class="btn ghost" data-action="setup-add-row">${icon('plus')} Add someone</button>`;
+// The people typed on the getting-in page, each with the color they picked.
+const setupPeople = (root = document) => [...root.querySelectorAll('.setup-row')]
+  .map((r) => ({ name: cleanName(r.querySelector('[data-setup-name]').value), color: r.querySelector('.setup-dot').dataset.color }))
+  .filter((x) => x.name);
+const setupMembers = (people) => people.reduce((list, x) => [...list, { ...newMember(x.name, list), color: PERSON_COLORS.includes(x.color) ? x.color : newMember('', list).color }], []);
 // What is typed on the getting-in page, put back after a redraw.
 function keepTyped(root) {
   const ids = [...root.querySelectorAll('.gate input[id]')].map((i) => [i.id, i.value]);
-  const names = [...root.querySelectorAll('.gate [data-setup-name]')].map((i) => i.value);
+  const names = [...root.querySelectorAll('.gate .setup-row')].map((r) => [r.querySelector('[data-setup-name]').value, r.querySelector('.setup-dot').dataset.color]);
   if (!ids.length && !names.length) return null;
   return () => {
     ids.forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
     const box = $('#setup-names');
     if (!box || !names.length) return;
-    box.innerHTML = names.map((v, i) => setupRow(i, v)).join('');
+    box.innerHTML = names.map(([v, c], i) => setupRow(i, v, c)).join('');
   };
 }
 function gateView(step) {
@@ -3579,7 +3592,7 @@ function gateView(step) {
       <h2 class="gate-h">Start a household</h2>
       ${gateNote()}
       <div class="field"><label for="gate-home-name">Household name</label>
-        <input class="input" id="gate-home-name" maxlength="40" autocomplete="off" placeholder="e.g. The Vu home"></div>
+        <input class="input" id="gate-home-name" maxlength="40" autocomplete="off" placeholder="e.g. The Rivera home"></div>
       ${have ? `<p class="hint">It starts with ${joinNames(members().map((m) => m.name))} and everything already on this screen.</p>`
         : `<div class="field"><label>Who lives here?</label>
         <div class="hint">Everyone who splits the chores, the bills and the plans. Each gets their own chores and stars. Kids without a phone count too.</div>
@@ -4403,13 +4416,13 @@ function adminSetup() {
   return `<div class="card conns">
     ${connRow('a-admins', 'shield', 'Who can open Admin', 'ADMIN_EMAILS secret', true, `
       <p class="hint">Admin opens for the Google accounts listed in the ${ghSecret('ADMIN_EMAILS')} secret (commas between them). The Daily summary email job copies the list into the database each hour, and the database rules only let those accounts read the admin records.</p>
-      <ol class="hint"><li>In the Home-Assistance repo, open <b>Settings › Secrets and variables › Actions</b> and add ${ghSecret('ADMIN_EMAILS')}.</li>
+      <ol class="hint"><li>In your copy of the app on GitHub, open <b>Settings › Secrets and variables › Actions</b> and add ${ghSecret('ADMIN_EMAILS')}.</li>
         <li>Publish <code>firestore.rules</code> in the Firebase console (<b>Firestore Database › Rules</b>) whenever it changes.</li>
         <li>Run <b>Daily summary email</b> in the repo's <b>Actions</b> tab to fill the stats now instead of within the hour.</li></ol>`)}
     ${connRow('a-email', 'bell', 'Summary email', admin.data?.stats?.secrets?.smtp ? 'Sending account set up' : 'Sending account not set up', !!admin.data?.stats?.secrets?.smtp, `
       <ol class="hint">
         <li>On the Gmail account that sends, create an <b>app password</b> (Google Account › Security › 2-Step Verification › App passwords).</li>
-        <li>In the Home-Assistance repo, open <b>Settings › Secrets and variables › Actions</b> and add ${ghSecret('EMAIL_SMTP_USER')} (that Gmail address), ${ghSecret('EMAIL_SMTP_PASSWORD')} (the app password) and ${ghSecret('FIREBASE_SERVICE_ACCOUNT')} (Firebase console › <b>Project settings › Service accounts › Generate new private key</b>, the whole file).</li>
+        <li>In your copy of the app on GitHub, open <b>Settings › Secrets and variables › Actions</b> and add ${ghSecret('EMAIL_SMTP_USER')} (that Gmail address), ${ghSecret('EMAIL_SMTP_PASSWORD')} (the app password) and ${ghSecret('FIREBASE_SERVICE_ACCOUNT')} (Firebase console › <b>Project settings › Service accounts › Generate new private key</b>, the whole file).</li>
         <li>Each household turns its own email on in Settings › Connections. To send one now, run <b>Daily summary email</b> in the repo's <b>Actions</b> tab with the household's id from the list above.</li>
       </ol>`)}
     ${connRow('a-fitbit', 'heart', 'Fitbit sign-in', healthAvailable() ? 'Set up' : 'Not set up', healthAvailable(), `
@@ -4423,7 +4436,7 @@ function adminSetup() {
     ${ENERGY_ON ? connRow('a-pge', 'zap', 'PG&amp;E energy', 'One household, set up with GitHub secrets', true, `
       <p class="hint">No screen signs in to PG&amp;E itself. A GitHub job signs in every morning and saves the usage, locked with a passphrase.</p>
       <ol class="hint">
-        <li>In the Home-Assistance repo on GitHub, open <b>Settings › Secrets and variables › Actions</b> and add ${ghSecret('PGE_USERNAME')}, ${ghSecret('PGE_PASSWORD')} and ${ghSecret('ENERGY_PASSPHRASE')} (a phrase you make up).</li>
+        <li>In your copy of the app on GitHub, open <b>Settings › Secrets and variables › Actions</b> and add ${ghSecret('PGE_USERNAME')}, ${ghSecret('PGE_PASSWORD')} and ${ghSecret('ENERGY_PASSPHRASE')} (a phrase you make up).</li>
         <li>PG&amp;E sends a code the first time a new device signs in. On your computer run <code>python3 sync/pge_pair.py</code>, enter the code, and save the line it prints as ${ghSecret('PGE_LOGIN_DATA')}. It lasts about six months.</li>
         <li>In the repo's <b>Actions</b> tab, run <b>Deploy to GitHub Pages</b>. It then runs every morning by itself.</li>
         <li>Type the same passphrase in Settings › Connections › PG&amp;E energy on each screen.</li>
@@ -4572,7 +4585,7 @@ views.settings = () => {
     </div>
     <h3 class="set-group">Household</h3>
     ${houseCard()}
-    <h3 class="set-group">Connections</h3>
+    ${ENERGY_ON || healthAvailable() || EMAIL_ON ? `<h3 class="set-group">Connections</h3>
     <div class="card conns">
       ${ENERGY_ON ? connRow('pge', 'zap', 'PG&amp;E energy', energyDays().length ? `${energyDays().length} days of data${pge.ok ? '' : ' · not syncing'}` : 'Not connected', pge.ok, `
         ${syncBanner(true, false)}
@@ -4585,9 +4598,9 @@ views.settings = () => {
           ${energyPass ? `<button class="btn ghost" data-action="energy-disconnect">Stop syncing</button>` : ''}
           ${energyDays().length ? `<button class="btn ghost" data-action="clear-energy">${icon('trash')} Remove data</button>` : ''}
         </div>`) : ''}
-      ${connRow('fitbit', 'heart', 'Fitbit health', !healthAvailable() ? 'Not set up for this site' : fit.length ? `${fit.map((u) => u.name).join(' and ')} connected` : 'Nobody connected yet', healthAvailable() && fit.length > 0, healthBody())}
-      ${emailConn()}
-    </div>
+      ${healthAvailable() ? connRow('fitbit', 'heart', 'Fitbit health', fit.length ? `${fit.map((u) => u.name).join(' and ')} connected` : 'Nobody connected yet', fit.length > 0, healthBody()) : ''}
+      ${EMAIL_ON ? emailConn() : ''}
+    </div>` : ''}
     <h3 class="set-group">Danger zone</h3>
     <div class="card">
       <p class="hint">Display settings stay on this device. Events, chores and expenses are shared with your other devices when sync is on. <a href="#/privacy">What is kept and who sees it</a></p>
@@ -5288,13 +5301,23 @@ const actions = {
   'setup-add-row': () => {
     const box = $('#setup-names');
     if (!box || box.children.length >= MAX_MEMBERS) return;
-    box.insertAdjacentHTML('beforeend', setupRow(box.children.length));
-    box.lastElementChild.focus();
+    const taken = new Set([...box.querySelectorAll('.setup-dot')].map((d) => d.dataset.color));
+    box.insertAdjacentHTML('beforeend', setupRow(box.children.length, '', PERSON_COLORS.find((c) => !taken.has(c))));
+    box.lastElementChild.querySelector('input').focus();
+  },
+  // The next color along; one nobody else on the page has yet when there is one.
+  'setup-color': (el) => {
+    const taken = new Set([...document.querySelectorAll('.setup-dot')].filter((d) => d !== el).map((d) => d.dataset.color));
+    const at = PERSON_COLORS.indexOf(el.dataset.color);
+    const order = PERSON_COLORS.map((_, k) => PERSON_COLORS[(at + 1 + k) % PERSON_COLORS.length]);
+    const c = order.find((x) => !taken.has(x)) || order[0];
+    el.dataset.color = c; el.style.background = `var(--${c}-fg)`;
+    el.setAttribute('aria-label', el.getAttribute('aria-label').replace(/: \w+\./, `: ${c}.`));
   },
   'setup-start': () => {
-    const names = [...document.querySelectorAll('[data-setup-name]')].map((i) => cleanName(i.value)).filter(Boolean);
-    if (!names.length) { toast('Type at least one name'); return; }
-    state.members = names.reduce((list, n) => [...list, newMember(n, list)], []);
+    const people = setupPeople();
+    if (!people.length) { toast('Type at least one name'); return; }
+    state.members = setupMembers(people);
     render();
   },
   'open-join': () => { houseUsePass = false; openHouseSheet(); },
@@ -5436,7 +5459,7 @@ const actions = {
     // From the getting-in page: the household's name and who lives there come with it.
     const page = el.closest('.gate');
     const name = page ? cleanName($('#gate-home-name')?.value || '').slice(0, 40) || 'Home' : 'Home';
-    const names = page && !members().length ? [...page.querySelectorAll('[data-setup-name]')].map((i) => cleanName(i.value)).filter(Boolean) : [];
+    const names = page && !members().length ? setupPeople(page) : [];
     if (page && !members().length && !names.length) { toast('Add at least one name'); return; }
     houseBusy = 'start'; houseNote = ''; openHouseSheet();
     try {
@@ -5445,7 +5468,7 @@ const actions = {
       if (another && !(await house.leave())) throw Object.assign(new Error(), { code: 'unsynced' });
       const home = await startHome(u, name);
       if (another) emptyHousehold();
-      if (names.length) { state.members = names.reduce((list, n) => [...list, newMember(n, list)], []); save(); }
+      if (names.length) { state.members = setupMembers(names); save(); }
       useHome(home);
       setHomes(houseHomes.map((h) => (h.id === home ? { ...h, name } : h)));
       const r = await house.connectHome(home, { fresh: another }); // a first household starts from what is on this screen
@@ -5790,7 +5813,7 @@ const actions = {
 // Actions that only open or edit a sheet don't need the page behind it re-rendered.
 Object.assign(actions, socialActions);
 // Feed redraws itself when its data changes, so its buttons don't redraw the page here.
-const NO_RERENDER = new Set([...Object.keys(socialActions), 'open-collage', 'collage-zoom', 'collage-save', 'collage-share', 'collage-post', 'open-plan-day', 'add-plan', 'edit-plan', 'plan-back', 'del-photo', 'bk-del-pic', 'bk-retake', 'bk-done-now', 'view-photo', 'view-receipt', 'del-receipt', 'save-plan', 'del-plan', 'setup-add-row', 'open-join', 'acct-delete', 'acct-use-pass', 'acct-use-account', 'acct-move', 'add-member', 'edit-member', 'pick-member-color', 'open-bucket-news', 'bk-heat-day', 'add-bucket', 'edit-bucket', 'thank', 'pick-to', 'thanks-line', 'view-thanks', 'add-note', 'edit-note', 'pick-color', 'add-menu', 'pick-who', 'pick-seg', 'pick-repeat', 'pick-chore-repeat', 'pick-weekday', 'toggle-important', 'peek-note', 'reveal-note', 'open-day', 'add-event', 'add-event-at', 'edit-event', 'add-task', 'edit-task', 'place-search', 'add-expense', 'edit-expense', 'piggy-report', 'print-report', 'add-box', 'open-box', 'edit-box', 'add-box-expense', 'add-fridge', 'edit-fridge', 'edit-shop', 'rc-tick', 'alerts-copy', 'alerts-test']);
+const NO_RERENDER = new Set([...Object.keys(socialActions), 'open-collage', 'collage-zoom', 'collage-save', 'collage-share', 'collage-post', 'open-plan-day', 'add-plan', 'edit-plan', 'plan-back', 'del-photo', 'bk-del-pic', 'bk-retake', 'bk-done-now', 'view-photo', 'view-receipt', 'del-receipt', 'save-plan', 'del-plan', 'setup-add-row', 'setup-color', 'open-join', 'acct-delete', 'acct-use-pass', 'acct-use-account', 'acct-move', 'add-member', 'edit-member', 'pick-member-color', 'open-bucket-news', 'bk-heat-day', 'add-bucket', 'edit-bucket', 'thank', 'pick-to', 'thanks-line', 'view-thanks', 'add-note', 'edit-note', 'pick-color', 'add-menu', 'pick-who', 'pick-seg', 'pick-repeat', 'pick-chore-repeat', 'pick-weekday', 'toggle-important', 'peek-note', 'reveal-note', 'open-day', 'add-event', 'add-event-at', 'edit-event', 'add-task', 'edit-task', 'place-search', 'add-expense', 'edit-expense', 'piggy-report', 'print-report', 'add-box', 'open-box', 'edit-box', 'add-box-expense', 'add-fridge', 'edit-fridge', 'edit-shop', 'rc-tick', 'alerts-copy', 'alerts-test']);
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');

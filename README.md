@@ -50,7 +50,7 @@ Shared expenses, one month at a time (the 1st through the last day). It opens wi
 ![Money page](docs/screenshots/piggy.png)
 
 ### Energy
-*Paused for now: the Energy page, Home card, Settings row, email line and daily sync are switched off. The code stays; set `ENERGY_ON` in `app.js` to true and turn the sync back on in `.github/workflows/pages.yml` and `daily-email.yml` to bring it back.*
+*An optional extra, off by default: only for PG&E customers. To turn it on, add the PG&E secrets below and a repository variable `ENERGY_ON` set to `true` (**Settings › Secrets and variables › Actions › Variables**); the deploy then writes `extras-config.js` with the Energy page on. For a daily refresh, put back the `schedule` in `.github/workflows/pages.yml` and the energy lines in `daily-email.yml`.*
 
 PG&E use and cost for the current bill, from the day the billing cycle started through today, with the day count, days left and PG&E's projected bill. Cycles run 29 or 30 days, so the dates come from PG&E's own bills rather than the calendar month. You can also see the last bill, 90 days or 12 months, split into electric and gas, plus a table of past bills. Data syncs every morning (see [PG&E energy sync](#pge-energy-sync)), and the page says plainly when it isn't syncing.
 
@@ -105,7 +105,7 @@ The app keeps working offline, and weather resumes when the connection is back. 
 
 ## PG&E energy sync
 
-*Paused for now: the Energy page, Home card, Settings row, email line and daily sync are switched off. The code stays; set `ENERGY_ON` in `app.js` to true and turn the sync back on in `.github/workflows/pages.yml` and `daily-email.yml` to bring it back.*
+*An optional extra, off by default: only for PG&E customers. To turn it on, add the PG&E secrets below and a repository variable `ENERGY_ON` set to `true` (**Settings › Secrets and variables › Actions › Variables**); the deploy then writes `extras-config.js` with the Energy page on. For a daily refresh, put back the `schedule` in `.github/workflows/pages.yml` and the energy lines in `daily-email.yml`.*
 
 The dashboard never signs in to PG&E itself. The Pages workflow does it every morning (about 7 AM Pacific): `sync/pge_sync.py` signs in with the [opower](https://github.com/tronikos/opower) library, reads daily usage and cost for the electric and gas meters, and publishes `data/energy.enc.json` with the site. That file is encrypted (PBKDF2 + AES-GCM) with a passphrase you choose, so the public site only shows scrambled data. Each device unlocks it with the same passphrase.
 
@@ -174,13 +174,19 @@ Each household turns its own email on in **Settings › Connections › Summary 
 
 Each email opens with the weather (tomorrow's for the 9 PM recap): high and low with the hour each one hits, sunrise, sunset and the chance of rain, and is flagged high importance. To send one right away, run **Daily summary email** from the Actions tab with the household's id (shown under the email setting; blank means `HOME_ID`).
 
-GitHub can start scheduled runs hours late, so the workflow starts every hour and each run keeps sending emails as they come due for 5½ hours. Scheduled runs go one at a time, and the `emailSent` mark keeps each email from going out twice. An email more than an hour past its time is skipped.
+GitHub can start scheduled runs hours late. Once the `EMAIL_TIMER` repository variable is `on`, a free Cloudflare Worker (`workers/email-timer`) starts the workflow when an email is due and the run stops after sending, so a private repo stays inside the free Actions minutes ([MOVING.md](MOVING.md)). Without it, the workflow starts every hour and each run keeps sending emails as they come due for 5½ hours. Scheduled runs go one at a time, and the `emailSent` mark keeps each email from going out twice. An email more than an hour past its time is skipped.
 
 Every email has an **Unsubscribe** link in its footer and a `List-Unsubscribe` header, so mail apps show their own Unsubscribe button next to the sender. Both send a short email back to the sending account with the subject `Unsubscribe <household id>`. Each run reads unread emails with that subject from the sending account's inbox over IMAP, with the same app password (IMAP is on by default for Gmail; set `EMAIL_IMAP_HOST` for another provider), checks that the receiving server vouches it really came from that address, takes the address off that household's list and marks the email read. When nobody is left on the list, the household's email turns off. Other mail in the inbox is left alone.
 
+## Selling copies (Gumroad)
+
+`release/make-release.sh [version]` builds `dist/hometide-<version>.zip`, the file buyers download: the core app only, with an empty `sync-config.js` for their own Firebase project, no extras, no tests or workflows, and none of this household's avatars. Set `SUPPORT_EMAIL` to put your support address behind More › Feedback. The zip includes `SETUP.md` (the buyer's setup guide: free hosting on Netlify or Cloudflare, Firebase, installing on a Surface or phone) and `LICENSE.txt` (one household, no resale). The script stops if it finds a Firebase key or anything personal in the files.
+
+Optional extras are switched by `extras-config.js`, which the deploy writes: `energy` (PG&E, see above) and `email` (the Summary email row in Settings, on when the email secrets are set).
+
 ## Deploying
 
-Every push to `main` deploys through `.github/workflows/pages.yml`, and it also runs every morning to refresh the PG&E data. One-time setup: in the repo go to **Settings > Pages** and set **Source** to **GitHub Actions**.
+Every push to `main` deploys through `.github/workflows/pages.yml`: to GitHub Pages while the repo is public, and to Cloudflare Pages once the Cloudflare secrets are set (see [MOVING.md](MOVING.md) for moving to a private repo). One-time setup: in the repo go to **Settings > Pages** and set **Source** to **GitHub Actions**.
 
 ## Running locally
 

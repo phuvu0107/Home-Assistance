@@ -1,11 +1,13 @@
 name: Daily summary email
 
 on:
+  # Each household that turned the email on in Settings gets it at 7:30 AM, noon, 5 PM and 9 PM on
+  # its own clock. GitHub's own schedule starts runs hours late, so a Cloudflare Worker
+  # (workers/email-timer) starts this workflow with timer=true when an email is due; that run sends
+  # what is due and stops after a minute or so, which keeps a private repo inside the free minutes.
+  # The old way, until the timer is on: start every hour and keep sending for 5½ hours. Free only
+  # while the repo is public. Setting the repository variable EMAIL_TIMER to "on" turns it off.
   schedule:
-    # Each household that turned the email on in Settings gets it at 7:30 AM, noon, 5 PM and
-    # 9 PM on its own clock. GitHub starts scheduled runs hours late, so this starts every hour
-    # and each run keeps sending emails as they come due for 5½ hours. Only one scheduled run
-    # goes at a time, and each email is marked on its household once sent.
     - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
@@ -13,6 +15,10 @@ on:
         description: Household id (Settings › Connections › Summary email); blank is HOME_ID
         type: string
         default: ''
+      timer:
+        description: Started by the email timer (send whatever is due for every household)
+        type: boolean
+        default: false
       slot:
         description: Which email (auto picks the nearest)
         type: choice
@@ -28,8 +34,10 @@ permissions:
 
 jobs:
   email:
+    if: github.event_name != 'schedule' || vars.EMAIL_TIMER != 'on'
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    # 10 minutes is plenty for a timer or by-hand run; the old hourly runs wait for 5½ hours.
+    timeout-minutes: ${{ github.event_name == 'schedule' && 350 || 10 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,6 +54,7 @@ jobs:
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           SEND_HOME: ${{ inputs.home }}
           SLOT: ${{ inputs.slot }}
+          TIMER: ${{ inputs.timer }}
           ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
           # The energy line is off while PG&E sync is paused; uncomment both to bring it back.
           # ENERGY_PASSPHRASE: ${{ secrets.ENERGY_PASSPHRASE }}

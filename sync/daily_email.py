@@ -685,7 +685,8 @@ def main():
             report(Store(os.environ["FIREBASE_SERVICE_ACCOUNT"]))  # the Admin page still gets its stats
         return
     store = Store(os.environ["FIREBASE_SERVICE_ACCOUNT"])
-    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" or os.environ.get("SEND_HOME"):
+    timer = os.environ.get("TIMER", "").strip().lower() == "true"
+    if (os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and not timer) or os.environ.get("SEND_HOME"):
         # Started by hand: one household's email right now, whether or not it's time.
         home = (os.environ.get("SEND_HOME") or os.environ.get("HOME_ID") or "").strip()
         rec = store.homes().get(home)
@@ -705,7 +706,8 @@ def main():
             report(store)
         return
     # Scheduled: keep sending each household's emails as they come due, then hand over to the next run.
-    stop = time.monotonic() + RUN_FOR
+    # Started by the email timer: send what is due now and stop.
+    stop = time.monotonic() + (0 if timer else RUN_FOR)
     reported = None
     while True:
         now = dt.datetime.now(dt.timezone.utc)

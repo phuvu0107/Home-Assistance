@@ -1,0 +1,14 @@
+# Cloudflare Worker that starts the summary email on time. Deployed by
+# .github/workflows/email-timer.yml; see MOVING.md for the one-time setup.
+name = "hometide-email-timer"
+main = "worker.js"
+compatibility_date = "2024-09-23"
+workers_dev = true
+
+[triggers]
+crons = ["0,30 * * * *"]
+
+[vars]
+GITHUB_REPO = "phuvu0107/Home-Assistance"
+# Every time zone a household with the summary email lives in, commas between.
+TIMEZONES = "America/Los_Angeles"

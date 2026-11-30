@@ -1,4 +1,7 @@
 name: Deploy to GitHub Pages
+# Builds the site once, then publishes it to GitHub Pages while the repo is public and to
+# Cloudflare Pages once the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are set
+# (free for a private repo; see MOVING.md).
 
 on:
   push:
@@ -11,30 +14,37 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      github: ${{ steps.where.outputs.github }}
+      cloudflare: ${{ steps.where.outputs.cloudflare }}
     env:
-      # PG&E energy sync is paused. Put back `secrets.PGE_USERNAME != ''` to turn it on again.
-      HAS_PGE: false
+      # PG&E energy is an optional extra: on only when the ENERGY_ON repository variable is
+      # 'true' and the PG&E secrets are there (Settings › Secrets and variables › Actions).
+      HAS_PGE: ${{ vars.ENERGY_ON == 'true' && secrets.PGE_USERNAME != '' }}
+      # The summary email row shows only when the email job can send (its secrets are set).
+      HAS_EMAIL: ${{ secrets.EMAIL_SMTP_USER != '' && secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
     steps:
       - uses: actions/checkout@v4
-      - id: pages
-        uses: actions/configure-pages@v5
+      - id: where
+        name: Where to publish
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          echo "github=$([ "$PRIVATE" = true ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
+          echo "cloudflare=$([ -n "$CF" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Collect site files
         run: |
           mkdir -p _site/data
-          cp -r index.html styles.css app.js icons.js people.js schedule.js alerts.js firebase.js account.js admin.js social.js receipt.js receipt-words.js sync.js photos.js archive.js sync-config.js health.js health-config.js feedback-config.js sw.js manifest.webmanifest icons avatars fonts _site/
+          cp -r index.html styles.css app.js icons.js people.js schedule.js alerts.js firebase.js account.js admin.js social.js receipt.js receipt-words.js sync.js photos.js archive.js sync-config.js health.js health-config.js feedback-config.js extras-config.js sw.js manifest.webmanifest icons avatars fonts _site/
           # Open screens check this and reload themselves after a deploy.
           echo "${{ github.sha }}" > _site/version.txt
       - name: Add household sync config
@@ -51,6 +61,9 @@ jobs:
           FEEDBACK_EMAIL: ${{ secrets.FEEDBACK_EMAIL }}
         run: |
           python3 -c "import json, os; print('export default ' + json.dumps(os.environ.get('FEEDBACK_EMAIL', '').strip() or None) + ';')" > _site/feedback-config.js
+      - name: Turn optional extras on or off
+        run: |
+          python3 -c "import json, os; print('export default ' + json.dumps({'energy': os.environ['HAS_PGE'] == 'true', 'email': os.environ['HAS_EMAIL'] == 'true'}) + ';')" > _site/extras-config.js
       - uses: actions/setup-python@v5
         if: env.HAS_PGE == 'true'
         with:
@@ -66,11 +79,52 @@ jobs:
           PGE_PASSWORD: ${{ secrets.PGE_PASSWORD }}
           PGE_LOGIN_DATA: ${{ secrets.PGE_LOGIN_DATA }}
           ENERGY_PASSPHRASE: ${{ secrets.ENERGY_PASSPHRASE }}
-          PREV_URL: ${{ steps.pages.outputs.base_url }}/data/energy.enc.json
+          PREV_URL: ${{ vars.SITE_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}/data/energy.enc.json
           OUT: ../_site/data/energy.enc.json
         run: |
           pip install --quiet -r requirements.txt
           python pge_sync.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: _site
+          retention-days: 3
+
+  github-pages:
+    needs: build
+    if: needs.build.outputs.github == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: _site
+      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  cloudflare:
+    needs: build
+    if: needs.build.outputs.cloudflare == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: _site
+      - name: Publish to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ vars.CF_PAGES_PROJECT || 'hometide' }}
+        run: |
+          # The project is made on the first run; after that this just says it exists.
+          npx --yes wrangler@3.114.0 pages project create "$PROJECT" --production-branch=main || true
+          npx --yes wrangler@3.114.0 pages deploy _site --project-name="$PROJECT" --branch=main --commit-dirty=true
