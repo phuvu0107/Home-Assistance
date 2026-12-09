@@ -128,11 +128,19 @@ export function itineraryMonths(acts, cells) {
     });
   return [...by].map(([key, rows]) => ({ key, rows }));
 }
-// Tab-separated text for plain pasting: Sheets and Excel read it as columns. A cell holding a tab,
-// line break or quote is quoted the way spreadsheets expect.
-const tsvCell = (v) => { const s = String(v ?? ''); return /[\t\n\r"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-export function tableTsv(rows, head = PLAN_COLUMNS) {
-  return [head, ...rows].map((r) => r.map(tsvCell).join('\t')).join('\n');
+// Plain text for apps that take no table (messages, plain notes): the month, then each day with
+// its activities under it and their place, notes and contact on indented lines.
+export function tableText(title, rows) {
+  const out = title ? [title] : [];
+  let day = null;
+  for (const [date, time, what, place, note, contact] of rows) {
+    if (date !== day) { out.push('', date); day = date; }
+    out.push(`  ${time ? `${time}  ` : ''}${what}`);
+    for (const [label, v] of [['Place', place], ['Notes', note], ['Contact', contact]]) {
+      if (String(v ?? '').trim()) out.push(`      ${label}: ${String(v).trim().replace(/\r?\n/g, '\n        ')}`);
+    }
+  }
+  return out.join('\n').replace(/^\n/, '');
 }
 // The same table as HTML, with inline styles so docs and notes apps keep the borders.
 const htmlEsc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/\r?\n/g, '<br>');
@@ -140,5 +148,5 @@ export function tableHtml(title, rows, head = PLAN_COLUMNS) {
   const cell = 'border:1px solid #bbb;padding:4px 8px;text-align:left;vertical-align:top';
   return `${title ? `<h3>${htmlEsc(title)}</h3>` : ''}<table style="border-collapse:collapse">`
     + `<thead><tr>${head.map((h) => `<th style="${cell};background:#eee">${htmlEsc(h)}</th>`).join('')}</tr></thead>`
-    + `<tbody>${rows.map((r) => `<tr>${r.map((v) => `<td style="${cell}">${htmlEsc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    + `<tbody>${rows.map((r) => `<tr>${r.map((v, i) => `<td style="${cell}${i < 2 ? ';white-space:nowrap' : ''}">${htmlEsc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }

@@ -9,7 +9,7 @@ import { adminRulesPublished, fmtBytes, isAdmin, loadAdmin, monitors, shortId, w
 import { acceptFriend, addComment, addFriend, addPost, closeReports, COMMENT_MAX, createGroupInvite, deleteDocAt, dropRequest, friendsGate, householdFeed, householdIds, GROUP_NAME_MAX, groupMoney, joinGroup, leaveGroup, loadReports, myGroups, myProfile, POST_MAX, renameGroup, REPORT_REASONS, reportPost, saveGroupItem, setHidden, setLike, setMyName, showAllPosts, startGroup, unfriend, visibleFeed, watchComments, watchFriends, watchGroup, watchPosts } from './social.js';
 import { collagePick, createPhotos, drawCollage, shrink } from './photos.js';
 import { archiveCutoff, mergeArchive, pickArchivable, withoutArchived } from './archive.js';
-import { choreDone, choreDue, choreKind, choreLabel, EVENT_REPEATS as REPEATS, itineraryMonths, nextDay, passTurn, repeatDates, repeatUntil, seasonFor, tableHtml, tableTsv, WEEKDAYS } from './schedule.js';
+import { choreDone, choreDue, choreKind, choreLabel, EVENT_REPEATS as REPEATS, itineraryMonths, nextDay, passTurn, repeatDates, repeatUntil, seasonFor, tableHtml, tableText, WEEKDAYS } from './schedule.js';
 import { boxChoices, boxesForMonth, boxForDay, boxStats, categoryTotals, cleanBoxName, cleanName, shopGroups, EXPENSE_CATS, expenseCat, expenseStats as moneyStats, guessExpenseCat, householdAccounts, joinNames, legacyMembersFor, MAX_MEMBERS, monthReport, monthTrend, newJoiners, paidForOther, newMember, PERSON_COLORS, sortMembers } from './people.js';
 
 /* =========================================================
@@ -1701,8 +1701,8 @@ function openPlanDay(iso) {
 }
 
 // The whole itinerary as one table per month, each with a Copy button. A copy carries an HTML
-// table (docs, notes, email keep the columns) and tab-separated text (spreadsheets split it into
-// cells), so pasting works in either kind of app.
+// table (docs, sheets, notes, email keep the columns) and a plain day-by-day list for apps that
+// take only text, so pasting reads well in either kind of app.
 const planRow = (a) => [new Date(`${a.date}T12:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }),
   planWhen(a), a.title, a.place || '', a.note || '', a.contact || ''];
 const planMonths = () => itineraryMonths(state.itinerary || [], planRow);
@@ -1746,7 +1746,7 @@ async function copyPlanMonths(which) {
   const months = planMonths().filter((m) => which === 'all' || m.key === which);
   if (!months.length) return;
   const html = months.map((m) => tableHtml(monthName(m.key), m.rows)).join('<br>');
-  const text = months.map((m) => `${months.length > 1 ? `${monthName(m.key)}\n` : ''}${tableTsv(m.rows)}`).join('\n\n');
+  const text = months.map((m) => tableText(monthName(m.key), m.rows)).join('\n\n\n');
   const label = which === 'all' ? 'All months' : monthName(which);
   toast(await copyRich(html, text) ? `${label} copied` : 'Copying isn\u2019t allowed here. Select the table and copy it instead.');
 }
