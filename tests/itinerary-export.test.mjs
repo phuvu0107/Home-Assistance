@@ -1,7 +1,7 @@
 // Run with: node --test tests/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { itineraryMonths, tableHtml, tableTsv } from '../schedule.js';
+import { itineraryMonths, tableHtml, tableText } from '../schedule.js';
 
 const cells = (a) => [a.date, a.start || 'Any time', a.title, a.place || '', a.note || '', a.contact || ''];
 
@@ -18,11 +18,19 @@ test('activities group into months in date and time order', () => {
   assert.equal(months[1].rows[0][2], 'Fly home');
 });
 
-test('plain text is tab separated and quotes awkward cells', () => {
-  const tsv = tableTsv([['Dec 5', '10:00 AM', 'Market', 'Ben Thanh', 'Bring "cash"\nand bags', 'Lan\t0901']]);
-  const [head, row] = tsv.split(/\n(?=Dec)/);
-  assert.equal(head, 'Date\tTime\tActivity\tPlace\tNotes\tContact');
-  assert.equal(row, 'Dec 5\t10:00 AM\tMarket\tBen Thanh\t"Bring ""cash""\nand bags"\t"Lan\t0901"');
+test('plain text lists each day with its activities under it', () => {
+  const text = tableText('January 2027', [
+    ['Thu, Jan 14', '6:00 AM – 7:00 AM', 'Depart to Việt Nam!', 'SFO', '', ''],
+    ['Sat, Jan 16', '2:00 PM – 4:00 PM', 'Thu do cuoi', 'Fustudio.vn', 'Ba concept\nmột ngày', 'Fustudio.vn (ig)'],
+    ['Sat, Jan 16', 'Any time', 'May vest', '', '', ''],
+  ]);
+  assert.equal(text, [
+    'January 2027', '',
+    'Thu, Jan 14', '  6:00 AM – 7:00 AM  Depart to Việt Nam!', '      Place: SFO', '',
+    'Sat, Jan 16', '  2:00 PM – 4:00 PM  Thu do cuoi', '      Place: Fustudio.vn', '      Notes: Ba concept', '        một ngày', '      Contact: Fustudio.vn (ig)',
+    '  Any time  May vest',
+  ].join('\n'));
+  assert.doesNotMatch(text, /\t/);
 });
 
 test('the HTML table escapes text and keeps line breaks', () => {
