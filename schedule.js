@@ -112,3 +112,33 @@ export function seasonFor(d) {
   if (m >= 8 && m <= 10) return 'autumn';
   return '';
 }
+
+// Itinerary export: one table per month that can be pasted into a spreadsheet, doc or notes app.
+// `cells(a)` turns an activity into its row; the months come out in date order, each with its
+// activities sorted by day, then start time ("Any time" first, like the day list).
+export const PLAN_COLUMNS = ['Date', 'Time', 'Activity', 'Place', 'Notes', 'Contact'];
+export function itineraryMonths(acts, cells) {
+  const by = new Map();
+  [...acts].filter((a) => a?.date && a.title)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '') || String(a.id).localeCompare(String(b.id)))
+    .forEach((a) => {
+      const key = a.date.slice(0, 7);
+      if (!by.has(key)) by.set(key, []);
+      by.get(key).push(cells(a));
+    });
+  return [...by].map(([key, rows]) => ({ key, rows }));
+}
+// Tab-separated text for plain pasting: Sheets and Excel read it as columns. A cell holding a tab,
+// line break or quote is quoted the way spreadsheets expect.
+const tsvCell = (v) => { const s = String(v ?? ''); return /[\t\n\r"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export function tableTsv(rows, head = PLAN_COLUMNS) {
+  return [head, ...rows].map((r) => r.map(tsvCell).join('\t')).join('\n');
+}
+// The same table as HTML, with inline styles so docs and notes apps keep the borders.
+const htmlEsc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/\r?\n/g, '<br>');
+export function tableHtml(title, rows, head = PLAN_COLUMNS) {
+  const cell = 'border:1px solid #bbb;padding:4px 8px;text-align:left;vertical-align:top';
+  return `${title ? `<h3>${htmlEsc(title)}</h3>` : ''}<table style="border-collapse:collapse">`
+    + `<thead><tr>${head.map((h) => `<th style="${cell};background:#eee">${htmlEsc(h)}</th>`).join('')}</tr></thead>`
+    + `<tbody>${rows.map((r) => `<tr>${r.map((v) => `<td style="${cell}">${htmlEsc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}

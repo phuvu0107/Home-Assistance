@@ -2011,3 +2011,18 @@ body::before { background: none; }
 /* A plain soft-ochre sun, no glow or rays. */
 .sky-orb[data-kind="sun"] .body { background: #E8C27A; box-shadow: none; }
 .sky-orb .glow, .sky-orb .rays { display: none !important; }
+/* Itinerary tables to copy, one per month. */
+.pl-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: -4px 0 10px; }
+.pl-top .pl-hint { margin: 0; }
+.pl-export-hint { margin: 0 0 12px; }
+.pl-copy-all { justify-content: flex-start; margin: 0 0 8px; }
+.pl-month { padding: 14px 0; border-top: 1px solid var(--card-border); scroll-margin-top: 8px; }
+.pl-month-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.pl-month-head h3 { margin: 0; font-size: 18px; font-weight: 500; }
+.pl-month-head .btn { margin-left: auto; align-self: center; }
+.pl-table { font-size: 14px; }
+.pl-table td { white-space: normal; vertical-align: top; min-width: 13ch; }
+.pl-table td:first-child, .pl-table td:nth-child(2) { white-space: nowrap; }
+.pl-table td:nth-child(5) { min-width: 22ch; white-space: pre-wrap; }
+.pl-table th:last-child, .pl-table td:last-child { text-align: left; }
+.sheet[data-kind="plan-export"] { width: min(1180px, calc(100vw - 32px)); }

@@ -9,7 +9,7 @@ import { adminRulesPublished, fmtBytes, isAdmin, loadAdmin, monitors, shortId, w
 import { acceptFriend, addComment, addFriend, addPost, closeReports, COMMENT_MAX, createGroupInvite, deleteDocAt, dropRequest, friendsGate, householdFeed, householdIds, GROUP_NAME_MAX, groupMoney, joinGroup, leaveGroup, loadReports, myGroups, myProfile, POST_MAX, renameGroup, REPORT_REASONS, reportPost, saveGroupItem, setHidden, setLike, setMyName, showAllPosts, startGroup, unfriend, visibleFeed, watchComments, watchFriends, watchGroup, watchPosts } from './social.js';
 import { collagePick, createPhotos, drawCollage, shrink } from './photos.js';
 import { archiveCutoff, mergeArchive, pickArchivable, withoutArchived } from './archive.js';
-import { choreDone, choreDue, choreKind, choreLabel, EVENT_REPEATS as REPEATS, nextDay, passTurn, repeatDates, repeatUntil, seasonFor, WEEKDAYS } from './schedule.js';
+import { choreDone, choreDue, choreKind, choreLabel, EVENT_REPEATS as REPEATS, itineraryMonths, nextDay, passTurn, repeatDates, repeatUntil, seasonFor, tableHtml, tableTsv, WEEKDAYS } from './schedule.js';
 import { boxChoices, boxesForMonth, boxForDay, boxStats, categoryTotals, cleanBoxName, cleanName, shopGroups, EXPENSE_CATS, expenseCat, expenseStats as moneyStats, guessExpenseCat, householdAccounts, joinNames, legacyMembersFor, MAX_MEMBERS, monthReport, monthTrend, newJoiners, paidForOther, newMember, PERSON_COLORS, sortMembers } from './people.js';
 
 /* =========================================================
@@ -1669,7 +1669,8 @@ function itineraryView() {
       ${acts.length ? `<span class="pl-count" aria-label="${acts.length} planned">${acts.length}</span>` : ''}
     </div>`;
   }).join('');
-  return `<p class="hint pl-hint">Tap a day to see its plans or add one.</p>
+  return `<div class="pl-top"><p class="hint pl-hint">Tap a day to see its plans or add one.</p>
+    ${state.itinerary?.length ? `<button class="btn ghost sm" data-action="plan-export">${icon('grid')} Tables to copy</button>` : ''}</div>
     <div class="cal">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<div class="dow">${d}</div>`).join('')}${cells}</div>`;
 }
 
@@ -1697,6 +1698,57 @@ function openPlanDay(iso) {
   $('#sheet').dataset.kind = 'plan-day';
   $('#sheet').dataset.d = iso;
   fillPhotos($('#sheet'));
+}
+
+// The whole itinerary as one table per month, each with a Copy button. A copy carries an HTML
+// table (docs, notes, email keep the columns) and tab-separated text (spreadsheets split it into
+// cells), so pasting works in either kind of app.
+const planRow = (a) => [new Date(`${a.date}T12:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }),
+  planWhen(a), a.title, a.place || '', a.note || '', a.contact || ''];
+const planMonths = () => itineraryMonths(state.itinerary || [], planRow);
+function planExportHtml() {
+  const months = planMonths();
+  const table = (rows) => `<div class="table-wrap"><table class="energy-table pl-table">
+    <thead><tr>${['Date', 'Time', 'Activity', 'Place', 'Notes', 'Contact'].map((h) => `<th>${h}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `${sheetHead('Itinerary tables', 'grid')}
+    <p class="muted pl-export-hint">Copy a month, then paste it into Sheets, Docs, Notes or an email.</p>
+    ${months.length > 1 ? `<div class="sheet-actions pl-copy-all"><button class="btn ghost sm" data-action="plan-copy" data-m="all">${icon('grid')} Copy all months</button></div>` : ''}
+    ${months.length ? months.map((m) => `<section class="pl-month" data-m="${m.key}">
+      <div class="pl-month-head"><h3>${monthName(m.key)}</h3><span class="muted">${m.rows.length} ${m.rows.length === 1 ? 'activity' : 'activities'}</span>
+        <button class="btn sm" data-action="plan-copy" data-m="${m.key}">Copy</button></div>
+      ${table(m.rows)}</section>`).join('') : '<p class="muted">Nothing planned yet.</p>'}`;
+}
+function openPlanExport() {
+  openSheet(planExportHtml());
+  $('#sheet').dataset.kind = 'plan-export';
+  // Start at the month the calendar is showing.
+  const at = $(`#sheet .pl-month[data-m="${isoDay(calCursor).slice(0, 7)}"]`);
+  if (at && at !== $('#sheet .pl-month')) at.scrollIntoView({ block: 'start' });
+}
+// Rich copy where the browser allows it, then the copy-event route, then plain text.
+async function copyRich(html, text) {
+  try {
+    if (window.ClipboardItem && navigator.clipboard?.write) {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+      return true;
+    }
+  } catch { /* try the next way */ }
+  const onCopy = (e) => { e.clipboardData.setData('text/html', html); e.clipboardData.setData('text/plain', text); e.preventDefault(); };
+  document.addEventListener('copy', onCopy);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* not supported */ }
+  document.removeEventListener('copy', onCopy);
+  if (ok) return true;
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+async function copyPlanMonths(which) {
+  const months = planMonths().filter((m) => which === 'all' || m.key === which);
+  if (!months.length) return;
+  const html = months.map((m) => tableHtml(monthName(m.key), m.rows)).join('<br>');
+  const text = months.map((m) => `${months.length > 1 ? `${monthName(m.key)}\n` : ''}${tableTsv(m.rows)}`).join('\n\n');
+  const label = which === 'all' ? 'All months' : monthName(which);
+  toast(await copyRich(html, text) ? `${label} copied` : 'Copying isn\u2019t allowed here. Select the table and copy it instead.');
 }
 
 // The activity being edited: its pictures, and the new ones not saved yet (id -> data URL).
@@ -5041,6 +5093,8 @@ const actions = {
   },
 
   'open-plan-day': (el) => openPlanDay(el.dataset.d),
+  'plan-export': () => openPlanExport(),
+  'plan-copy': (el) => copyPlanMonths(el.dataset.m),
   'add-plan': (el) => openPlanSheet(null, el.dataset.d || isoDay(new Date())),
   'edit-plan': (el) => openPlanSheet(state.itinerary.find((a) => a.id === el.dataset.id)),
   'plan-back': (el) => { planDraft = null; if (el.dataset.d) openPlanDay(el.dataset.d); else closeSheet(); },
@@ -5790,7 +5844,7 @@ const actions = {
 // Actions that only open or edit a sheet don't need the page behind it re-rendered.
 Object.assign(actions, socialActions);
 // Feed redraws itself when its data changes, so its buttons don't redraw the page here.
-const NO_RERENDER = new Set([...Object.keys(socialActions), 'open-collage', 'collage-zoom', 'collage-save', 'collage-share', 'collage-post', 'open-plan-day', 'add-plan', 'edit-plan', 'plan-back', 'del-photo', 'bk-del-pic', 'bk-retake', 'bk-done-now', 'view-photo', 'view-receipt', 'del-receipt', 'save-plan', 'del-plan', 'setup-add-row', 'open-join', 'acct-delete', 'acct-use-pass', 'acct-use-account', 'acct-move', 'add-member', 'edit-member', 'pick-member-color', 'open-bucket-news', 'bk-heat-day', 'add-bucket', 'edit-bucket', 'thank', 'pick-to', 'thanks-line', 'view-thanks', 'add-note', 'edit-note', 'pick-color', 'add-menu', 'pick-who', 'pick-seg', 'pick-repeat', 'pick-chore-repeat', 'pick-weekday', 'toggle-important', 'peek-note', 'reveal-note', 'open-day', 'add-event', 'add-event-at', 'edit-event', 'add-task', 'edit-task', 'place-search', 'add-expense', 'edit-expense', 'piggy-report', 'print-report', 'add-box', 'open-box', 'edit-box', 'add-box-expense', 'add-fridge', 'edit-fridge', 'edit-shop', 'rc-tick', 'alerts-copy', 'alerts-test']);
+const NO_RERENDER = new Set([...Object.keys(socialActions), 'open-collage', 'plan-export', 'plan-copy', 'collage-zoom', 'collage-save', 'collage-share', 'collage-post', 'open-plan-day', 'add-plan', 'edit-plan', 'plan-back', 'del-photo', 'bk-del-pic', 'bk-retake', 'bk-done-now', 'view-photo', 'view-receipt', 'del-receipt', 'save-plan', 'del-plan', 'setup-add-row', 'open-join', 'acct-delete', 'acct-use-pass', 'acct-use-account', 'acct-move', 'add-member', 'edit-member', 'pick-member-color', 'open-bucket-news', 'bk-heat-day', 'add-bucket', 'edit-bucket', 'thank', 'pick-to', 'thanks-line', 'view-thanks', 'add-note', 'edit-note', 'pick-color', 'add-menu', 'pick-who', 'pick-seg', 'pick-repeat', 'pick-chore-repeat', 'pick-weekday', 'toggle-important', 'peek-note', 'reveal-note', 'open-day', 'add-event', 'add-event-at', 'edit-event', 'add-task', 'edit-task', 'place-search', 'add-expense', 'edit-expense', 'piggy-report', 'print-report', 'add-box', 'open-box', 'edit-box', 'add-box-expense', 'add-fridge', 'edit-fridge', 'edit-shop', 'rc-tick', 'alerts-copy', 'alerts-test']);
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
