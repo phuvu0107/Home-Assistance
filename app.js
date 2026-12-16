@@ -4741,14 +4741,15 @@ async function forgetHere() {
 
 let wkScroll = null;
 // Replays a CSS entrance animation on an element.
-function animate(el, cls) {
+function animate(el, cls, ms = cls === 'arrive' ? 950 : 700) {
   if (!el) return;
   el.classList.remove(cls);
   void el.offsetWidth;
   el.classList.add(cls);
   // Drop the class once it has played, so later re-renders don't replay it.
-  clearTimeout(el.animTimer);
-  el.animTimer = setTimeout(() => el.classList.remove(cls), 700);
+  el.animTimers ||= {};
+  clearTimeout(el.animTimers[cls]);
+  el.animTimers[cls] = setTimeout(() => el.classList.remove(cls), ms);
 }
 function renderView(anim) {
   closePeek();
@@ -4778,6 +4779,7 @@ function renderView(anim) {
   }
   if (anim === 'fwd' || anim === 'back') animate(view, `enter-${anim}`);
   else if (anim === 'cal') animate($('.cal-body'), 'fade-in');
+  if (anim === 'fwd' || anim === 'back' || anim === 'slid') { animate(view, 'arrive'); countUp(view); }
   updateBadge();
   playBurst();
   fillPhotos(view);
@@ -4792,6 +4794,13 @@ function render() {
   setFab(r);
   const anim = lastRoute && lastRoute !== r ? (order(r) > order(lastRoute) ? 'fwd' : 'back') : null;
   lastRoute = r;
+  // Where the browser can, the old page drifts out while the new one slides in (styles.css "Premium motion").
+  if (anim && !swipeNav && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.documentElement.dataset.nav = anim;
+    const t = document.startViewTransition(() => { renderNav(); renderView('slid'); moveInk(); });
+    t.finished.finally(() => { if (lastRoute === r) delete document.documentElement.dataset.nav; });
+    return;
+  }
   renderNav();
   renderView(anim);
   moveInk();
@@ -4810,6 +4819,7 @@ function openSheet(html) {
   $('#sheet').innerHTML = html;
   $('#sheet').hidden = false;
   $('#sheet-backdrop').hidden = false;
+  sheetFrom();
   const first = $('#sheet').querySelector('input, textarea');
   if (first && !$('#sheet [data-nofocus]')) setTimeout(() => first.focus(), 50);
 }
@@ -4826,7 +4836,89 @@ function closeSheet() {
     $('#sheet-backdrop').hidden = true;
     $('#sheet').classList.remove('closing');
     $('#sheet-backdrop').classList.remove('closing');
-  }, reduced ? 0 : 160);
+  }, reduced ? 0 : 280);
+  document.body.classList.remove('sheet-open');
+}
+
+// The pop-up grows from the spot that was tapped, and the page behind sinks back around the middle of the screen.
+let lastTap = null;
+document.addEventListener('pointerdown', (e) => { lastTap = [e.clientX, e.clientY]; }, true);
+function sheetFrom() {
+  const sh = $('#sheet');
+  sh.style.removeProperty('--drag');
+  document.documentElement.style.setProperty('--sheet-oy', `${window.scrollY + innerHeight / 2}px`);
+  document.body.classList.add('sheet-open');
+  if (!lastTap || matchMedia('(max-width: 600px)').matches) { sh.style.transformOrigin = ''; return; }
+  const [x, y] = lastTap;
+  sh.style.transformOrigin = `${x - (innerWidth - sh.offsetWidth) / 2}px ${y - (innerHeight - sh.offsetHeight) / 2}px`;
+}
+
+// On a phone, pull the sheet down from its top to close it.
+const sheetDrag = { id: null, y: 0, dy: 0, t: 0 };
+$('#sheet').addEventListener('pointerdown', (e) => {
+  const sh = $('#sheet');
+  if (!matchMedia('(max-width: 600px)').matches || sh.scrollTop > 0 || e.target.closest('input, textarea, select, button, a, .seg, .switch')) return;
+  Object.assign(sheetDrag, { id: e.pointerId, y: e.clientY, dy: 0, t: e.timeStamp });
+});
+$('#sheet').addEventListener('pointermove', (e) => {
+  if (e.pointerId !== sheetDrag.id) return;
+  const sh = $('#sheet');
+  sheetDrag.dy = Math.max(0, e.clientY - sheetDrag.y);
+  if (sheetDrag.dy > 6) { sh.classList.add('dragging'); sh.classList.remove('settle'); sh.style.transform = `translateY(${sheetDrag.dy}px)`; }
+});
+const sheetDragEnd = (e) => {
+  if (e.pointerId !== sheetDrag.id) return;
+  const sh = $('#sheet'); const { dy } = sheetDrag;
+  sheetDrag.id = null;
+  if (!sh.classList.contains('dragging')) return;
+  sh.classList.remove('dragging');
+  const fast = dy / Math.max(1, e.timeStamp - sheetDrag.t) > 0.5;
+  if (dy > sh.offsetHeight * 0.3 || (fast && dy > 40)) { sh.style.setProperty('--drag', `${dy}px`); sh.style.transform = ''; closeSheet(); return; }
+  sh.classList.add('settle'); sh.style.transform = '';
+  setTimeout(() => sh.classList.remove('settle'), 400);
+};
+$('#sheet').addEventListener('pointerup', sheetDragEnd);
+$('#sheet').addEventListener('pointercancel', sheetDragEnd);
+
+// Segmented buttons: remember where the white pill was, then slide it from there to the one now picked.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.seg button');
+  if (!b || b.classList.contains('on')) return;
+  const seg = b.parentElement; const old = seg.querySelector('button.on');
+  if (!old || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const segs = [...document.querySelectorAll('.seg')]; const at = segs.indexOf(seg);
+  const from = old.getBoundingClientRect();
+  requestAnimationFrame(() => {
+    const now = document.querySelectorAll('.seg')[at]?.querySelector('button.on');
+    if (!now) return;
+    const to = now.getBoundingClientRect();
+    if (!to.width || Math.abs(to.top - from.top) > 4) return; // wrapped onto another line: no slide
+    now.style.setProperty('--seg-dx', `${from.left - to.left + (from.width - to.width) / 2}px`);
+    now.style.setProperty('--seg-sx', from.width / to.width);
+    animate(now, 'slid');
+  });
+}, true);
+
+// Money and star totals count up to their value when a page opens.
+function countUp(root) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelectorAll('.bal-amt, .spend-top > b, .lb-stars b').forEach((el) => {
+    const m = el.textContent.trim().match(/^(\$?)([\d,]+)(\.\d+)?$/);
+    if (!m) return;
+    const end = Number((m[2] + (m[3] || '')).replace(/,/g, ''));
+    const dp = m[3] ? m[3].length - 1 : 0; const final = el.textContent;
+    const fmt = (n) => m[1] + n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+    const t0 = performance.now(); const dur = 700;
+    el.classList.add('counting');
+    const step = (t) => {
+      if (!el.isConnected) return;
+      const k = Math.min(1, (t - t0) / dur); const e = 1 - (1 - k) ** 4;
+      el.textContent = k < 1 ? fmt(end * e) : final;
+      if (k < 1) requestAnimationFrame(step); else el.classList.remove('counting');
+    };
+    el.textContent = fmt(0);
+    requestAnimationFrame(step);
+  });
 }
 const sheetHead = (title, ic) => `<h3>${icon(ic)}${title}<button class="btn-round close" data-action="close-sheet" aria-label="Close">${icon('x')}</button></h3>`;
 

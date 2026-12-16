@@ -2026,3 +2026,92 @@ body::before { background: none; }
 .pl-table td:nth-child(5) { min-width: 22ch; white-space: pre-wrap; }
 .pl-table th:last-child, .pl-table td:last-child { text-align: left; }
 .sheet[data-kind="plan-export"] { width: min(1180px, calc(100vw - 32px)); }
+
+/* ---------- Premium motion ----------
+   Calm, physical motion: things move like they have weight, settle without bouncing hard,
+   and never block the next tap. Everything here turns off with reduced motion. */
+:root { --spring: cubic-bezier(.34, 1.4, .64, 1); --glide: cubic-bezier(.32, .72, 0, 1); }
+
+/* Taps: press in fast, spring back slowly. */
+.btn, .btn-round, .tab, .row, .task, .today-ev, .ev-chip, .wk-ev, .cal .day, .who-opt, .seg button, .check, .add-task, .switch, .av-pair, .fab, .chip {
+  transition: transform .5s var(--spring), background-color .2s, color .2s, box-shadow .2s;
+}
+.btn:active, .btn-round:active, .tab:active, .row:active, .task:active, .today-ev:active, .ev-chip:active, .wk-ev:active, .cal .day:active,
+.who-opt:active, .seg button:active, .check:active, .add-task:active, .switch:active, .av-pair:active, .fab:active, .chip:active { transition-duration: .1s, .2s, .2s, .2s; transition-timing-function: ease-out; }
+.fab:active { transform: scale(.9); }
+
+/* Page changes: the old page drifts away as the new one slides in (browsers with view transitions). */
+#view { view-transition-name: page; }
+.tabs { view-transition-name: tabs; }
+.fab { view-transition-name: fab; }
+::view-transition-old(root) { display: none; }
+::view-transition-new(root), ::view-transition-old(tabs), ::view-transition-new(tabs),
+::view-transition-old(fab), ::view-transition-new(fab) { animation: none; }
+::view-transition-old(tabs), ::view-transition-old(fab) { display: none; }
+::view-transition-group(page) { animation-duration: .3s; animation-timing-function: var(--ease-out); }
+::view-transition-image-pair(page) { isolation: auto; }
+::view-transition-old(page), ::view-transition-new(page) { height: auto; mix-blend-mode: normal; }
+:root[data-nav="fwd"]::view-transition-old(page) { animation: vt-out-left .2s cubic-bezier(.4, 0, 1, 1) both; }
+:root[data-nav="fwd"]::view-transition-new(page) { animation: vt-in-right .55s var(--glide) .1s both; }
+:root[data-nav="back"]::view-transition-old(page) { animation: vt-out-right .2s cubic-bezier(.4, 0, 1, 1) both; }
+:root[data-nav="back"]::view-transition-new(page) { animation: vt-in-left .55s var(--glide) .1s both; }
+@keyframes vt-out-left { to { opacity: 0; transform: translateX(-32px) scale(.98); } }
+@keyframes vt-out-right { to { opacity: 0; transform: translateX(32px) scale(.98); } }
+@keyframes vt-in-right { from { opacity: 0; transform: translateX(64px); } }
+@keyframes vt-in-left { from { opacity: 0; transform: translateX(-64px); } }
+
+/* Cards arrive one after another, a beat apart. */
+.view.arrive > *, .view.arrive .board > * { animation: arrive .6s var(--glide) both; }
+.view.arrive > :nth-child(2), .view.arrive .board > :nth-child(2) { animation-delay: .05s; }
+.view.arrive > :nth-child(3), .view.arrive .board > :nth-child(3) { animation-delay: .1s; }
+.view.arrive > :nth-child(4) { animation-delay: .15s; }
+.view.arrive > :nth-child(5) { animation-delay: .2s; }
+.view.arrive > :nth-child(n+6) { animation-delay: .25s; }
+@keyframes arrive { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
+
+/* Segmented buttons: the white pill slides to the one you tapped. */
+.seg button { position: relative; isolation: isolate; }
+.seg button.on { background: transparent; box-shadow: none; }
+.seg button.on::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--card); box-shadow: var(--shadow); }
+.seg button.on.slid::before { animation: seg-slide .45s var(--glide) both; }
+@keyframes seg-slide { from { transform: translateX(var(--seg-dx, 0)) scaleX(var(--seg-sx, 1)); } }
+
+/* Ticks: the tick mark draws itself in. */
+.check svg path { stroke-dasharray: 22; stroke-dashoffset: 0; }
+.check.on.burst svg path { animation: tick-draw .38s cubic-bezier(.65, 0, .35, 1) .06s both; }
+@keyframes tick-draw { from { stroke-dashoffset: 22; } }
+
+/* Pop-ups: the page behind sinks back and softens, the panel grows from where you tapped. */
+.sheet-backdrop { background: rgba(20, 24, 28, .28); -webkit-backdrop-filter: blur(6px) saturate(1.1); backdrop-filter: blur(6px) saturate(1.1); }
+.sheet { box-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 30px 80px -20px rgba(20, 24, 28, .45), 0 8px 24px rgba(20, 24, 28, .12); }
+.sheet:not([hidden]) { animation: sheet-grow .42s var(--glide) both; }
+.sheet.closing { animation: sheet-shrink .2s cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes sheet-grow { from { opacity: 0; transform: translate(-50%, -50%) scale(.82); } 40% { opacity: 1; } }
+@keyframes sheet-shrink { to { opacity: 0; transform: translate(-50%, -50%) scale(.9); } }
+.main { transition: transform .5s var(--glide), filter .5s var(--glide); transform-origin: 50% var(--sheet-oy, 50vh); }
+body.sheet-open .main { transform: scale(.965); filter: saturate(.85); }
+body.sheet-open .tabs, body.sheet-open .fab { opacity: 0; transform: translateY(16px); pointer-events: none; }
+.tabs { transition: opacity .3s, transform .45s var(--glide); }
+
+/* On a phone the pop-up is a sheet that slides up from the bottom and can be pulled down to close. */
+@media (max-width: 600px) {
+  .sheet { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: 100%; max-height: 90vh; border-radius: 28px 28px 0 0;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom)); overscroll-behavior: contain; transform-origin: 50% 100%; }
+  .sheet::before { content: ''; display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--card-border); margin: -12px auto 14px; }
+  .sheet:not([hidden]) { animation: sheet-up .5s var(--glide) both; }
+  .sheet.closing { animation: sheet-down .28s cubic-bezier(.4, 0, 1, 1) forwards; }
+  .sheet.dragging { animation: none; transition: none; }
+  .sheet.settle { transition: transform .4s var(--glide); }
+  body.sheet-open .main { transform: scale(.94); border-radius: 22px; }
+  @keyframes sheet-up { from { transform: translateY(100%); } }
+  @keyframes sheet-down { from { transform: translateY(var(--drag, 0px)); } to { transform: translateY(100%); } }
+}
+
+/* Numbers count up when a page opens. */
+.counting { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  .view.arrive > *, .view.arrive .board > *, .seg button.on.slid::before, .check.on.burst svg path { animation: none !important; }
+  .main, .tabs { transition: none !important; }
+  body.sheet-open .main { transform: none; filter: none; }
+}
