@@ -994,7 +994,16 @@ window.addEventListener('resize', () => fitWeek($('#view')));
 // as it settles; measuring once, mid-shrink, left the fridge's week stopping at 4 PM.
 new ResizeObserver(() => { if (currentRoute() === 'calendar') fitWeek($('#view')); }).observe($('#hero'));
 
-// One add button, at the end of the tab bar on every page. Pages that can add more than one kind of
+// On a phone the + floats above the bar's right end, so it steps aside while you scroll down a
+// list (it never hides a row's tick for long) and comes back when you scroll up or reach the end.
+let fabY = 0;
+addEventListener('scroll', () => {
+  const y = scrollY; const end = y + innerHeight >= document.documentElement.scrollHeight - 40;
+  document.body.classList.toggle('fab-away', innerWidth < 900 && y > 80 && y > fabY && !end);
+  fabY = y;
+}, { passive: true });
+
+// One add button on every page that can add something: above the bar on phones, beside it on the fridge. Pages that can add more than one kind of
 // thing open a short menu.
 const FAB = {
   home: { action: 'add-menu', label: 'Add' },

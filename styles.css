@@ -860,9 +860,9 @@ label.btn { cursor: pointer; }
   transition: transform .15s ease, opacity .2s;
 }
 .fab:active { transform: scale(.92); }
-body.dome-open .fab { opacity: 0; transform: scale(.6); pointer-events: none; }
+body.dome-open .fab, body.fab-away .fab { opacity: 0; transform: scale(.6); pointer-events: none; }
 @media (max-width: 899.98px) {
-  .fab { right: 12px; bottom: calc(16px + env(safe-area-inset-bottom) - var(--stuck, 0px)); width: 56px; height: 56px; }
+  .fab { right: 16px; bottom: calc(88px + env(safe-area-inset-bottom) - var(--stuck, 0px)); width: 56px; height: 56px; }
   .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 }
 .demo-note { font-size: 12px; color: var(--text-3); text-align: center; margin-top: 18px; }
@@ -2118,20 +2118,12 @@ body.sheet-open .tabs, body.sheet-open .fab { opacity: 0; transform: translateY(
   body.sheet-open .main { transform: none; filter: none; }
 }
 
-/* ---------- The + sits at the end of the tab bar (Dec 2026 UX plan) ----------
-   It used to float in the corner above the bar and covered ticks and amounts at rest. Now it
-   lines up with the bar, outside the capsule, so sliding along the tabs never lands on it. */
-@media (max-width: 899.98px) {
-  .tabs { right: 78px; }
-}
-@media (max-width: 429.98px) { .tab-tail { display: none; } }
+/* ---------- The + and the tab bar (fixed Dec 20) ----------
+   The bar stays centred with More in the middle of the screen, so the half circle opens dead centre.
+   Phones: the + floats above the bar's right end, as before. Fridge: it sits beside the centred bar. */
 @media (min-width: 900px) {
-  .tabs { margin-left: -287px; }
-  .fab { left: calc(50% + 225px); right: auto; bottom: calc(27px + env(safe-area-inset-bottom) - var(--stuck, 0px)); width: 62px; height: 62px; }
+  .fab { left: calc(50% + 262px); right: auto; bottom: calc(27px + env(safe-area-inset-bottom) - var(--stuck, 0px)); width: 62px; height: 62px; }
 }
-/* Pages with nothing to add (Settings, Feed) give the bar its full width back. */
-@media (max-width: 899.98px) { body:has(#fab[hidden]) .tabs { right: 12px; } }
-@media (min-width: 900px) { body:has(#fab[hidden]) .tabs { margin-left: -250px; } }
 /* Fridge-wide screens: Inventory puts the shopping list beside the food instead of stretching both
    across 1,300px, and Home's sticky notes share the row instead of bunching on the left. */
 @media (min-width: 1100px) {
