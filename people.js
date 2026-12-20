@@ -173,6 +173,12 @@ export const EXPENSE_CATS = {
   bills: ['💡', 'Bills'], home: ['🏠', 'Home'], health: ['💊', 'Health'], shopping: ['🛍️', 'Shopping'],
   fun: ['🎉', 'Fun'], travel: ['✈️', 'Travel'], other: ['📦', 'Other'],
 };
+// The line icon and tint each category shows in the app. The emoji above stay for pickers and the printed report.
+export const CAT_ICONS = {
+  groceries: ['cart', 'green'], dining: ['utensils', 'rose'], transport: ['car', 'blue'], bills: ['bulb', 'amber'],
+  home: ['home', 'green'], health: ['pill', 'rose'], shopping: ['bag', 'purple'], fun: ['sparkles', 'amber'],
+  travel: ['plane', 'blue'], other: ['box', 'muted'],
+};
 export const expenseCat = (x) => (x?.cat && x.cat !== 'other' && EXPENSE_CATS[x.cat] ? x.cat : 'other');
 
 // A first guess from what was typed or the store a receipt came from; the person can change it.

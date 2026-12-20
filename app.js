@@ -10,7 +10,7 @@ import { acceptFriend, addComment, addFriend, addPost, closeReports, COMMENT_MAX
 import { collagePick, createPhotos, drawCollage, shrink } from './photos.js';
 import { archiveCutoff, mergeArchive, pickArchivable, withoutArchived } from './archive.js';
 import { choreDone, choreDue, choreKind, choreLabel, EVENT_REPEATS as REPEATS, itineraryMonths, nextDay, passTurn, repeatDates, repeatUntil, seasonFor, tableHtml, tableText, WEEKDAYS } from './schedule.js';
-import { boxChoices, boxesForMonth, boxForDay, boxStats, categoryTotals, cleanBoxName, cleanName, shopGroups, EXPENSE_CATS, expenseCat, expenseStats as moneyStats, guessExpenseCat, householdAccounts, joinNames, legacyMembersFor, MAX_MEMBERS, monthReport, monthTrend, newJoiners, paidForOther, newMember, PERSON_COLORS, sortMembers } from './people.js';
+import { boxChoices, boxesForMonth, boxForDay, boxStats, categoryTotals, cleanBoxName, cleanName, shopGroups, CAT_ICONS, EXPENSE_CATS, expenseCat, expenseStats as moneyStats, guessExpenseCat, householdAccounts, joinNames, legacyMembersFor, MAX_MEMBERS, monthReport, monthTrend, newJoiners, paidForOther, newMember, PERSON_COLORS, sortMembers } from './people.js';
 
 /* =========================================================
    State (saved in this browser's localStorage)
@@ -1650,7 +1650,7 @@ const CAL_VIEWS = { agenda: 'List', week: 'Week', month: 'Month', trip: 'Itinera
 views.calendar = () => {
   wantArchive(isoDay(addDays(calCursor, -42)), isoDay(addDays(calCursor, 42)));
   const v = calView();
-  return `
+  return `<div class="section-title cal-title">Calendar</div>
   <div class="card cal-card">
     <div class="cal-bar${v === 'trip' ? ' trip' : ''}">
       <button class="btn-round" data-action="cal-move" data-d="-1" aria-label="Previous">${icon('chevronLeft')}</button>
@@ -2243,10 +2243,16 @@ const BUCKET_KINDS = {
 };
 const BUCKET_MAX = 100; // characters; everything shares one synced document
 const kindOf = (b) => BUCKET_KINDS[b.kind] || BUCKET_KINDS.do;
+// The app's own line icons for each kind; the emoji above stay in the kind picker.
+const KIND_ICONS = { milestone: 'home', trip: 'plane', learn: 'cap', adventure: 'tent', give: 'gift', place: 'pin', show: 'ticket', do: 'sparkles', cook: 'utensils', date: 'film', food: 'bowl' };
+const kindIcon = (b) => `<span class="bk-emoji ibox t-amber" aria-hidden="true">${icon(KIND_ICONS[BUCKET_KINDS[b.kind] ? b.kind : 'do'])}</span>`;
+const heartIco = () => `<span class="heart-ico" aria-hidden="true">${icon('heart')}</span>`;
+// A category as a small tinted line icon, for expense rows and the By category card.
+const catIcon = (id) => { const [n, t] = CAT_ICONS[id] || CAT_ICONS.other; return `<span class="ex-cat-ico ibox t-${t}" title="${EXPENSE_CATS[id]?.[1] || 'Other'}" aria-hidden="true">${icon(n)}</span>`; };
 // Love points come from the kind, and the two of you earn them together when an item is ticked
 // off. The total is worked out from the list, so nothing extra is synced.
 const loveOf = (b) => kindOf(b)[2];
-const loveTag = (b) => `<span class="love">❤️ ${loveOf(b)}</span>`;
+const loveTag = (b) => `<span class="love">${heartIco()}${loveOf(b)}</span>`;
 const lovePoints = () => bucketDone().reduce((n, b) => n + loveOf(b), 0);
 const bucketOpen = () => (state.bucket || []).filter((b) => !b.doneAt).sort(byNewest);
 const bucketDone = () => (state.bucket || []).filter((b) => b.doneAt).sort((a, b) => b.doneAt - a.doneAt);
@@ -2267,10 +2273,11 @@ function bucketRow(b) {
   const done = !!b.doneAt;
   const sub = done ? `${wentLine(b)} · ${dayLabel(isoDay(new Date(b.doneAt)))}` : `Added by ${esc(userOf(b.by)?.name || 'someone')} ${ago(b.at)}`;
   const lead = b.photo ? `<button class="bk-pic" data-action="view-photo" data-photo-id="${esc(b.photo)}" aria-label="See the check-in picture">${photoImg(b.photo)}${bkPhotos(b).length > 1 ? `<span class="bk-count">${bkPhotos(b).length}</span>` : ''}</button>`
-    : `<span class="bk-emoji" aria-hidden="true">${kindOf(b)[0]}</span>`;
+    : kindIcon(b);
   return `<div class="task bk${done ? ' done' : ''}">
     ${lead}
-    <button class="task-body" data-action="edit-bucket" data-id="${b.id}"><b>${esc(b.text)}</b><small>${sub}${loveTag(b)}</small></button>
+    <button class="task-body" data-action="edit-bucket" data-id="${b.id}"><b>${esc(b.text)}</b><small>${sub}</small></button>
+    ${loveTag(b)}
     <button class="check ${done ? 'on' : ''}" data-action="tick-bucket" data-id="${b.id}" aria-label="${done ? 'Put back on the list' : 'Check in'}: ${esc(b.text)}" aria-pressed="${done}">${icon('check')}</button>
   </div>`;
 }
@@ -2279,7 +2286,7 @@ function bucketRow(b) {
 function bucketCard() {
   const open = bucketOpen(); const done = bucketDone().length;
   return `<div class="card bucket">
-    <div class="card-head">${icon('sparkles')}<h2>Bucket list</h2><a class="link" href="#/bucket">${done ? `❤️ ${lovePoints()} · ` : ''}See all ${icon('arrowRight')}</a></div>
+    <div class="card-head">${icon('sparkles')}<h2>Bucket list</h2><a class="link" href="#/bucket">${done ? `${heartIco()}${lovePoints()} · ` : ''}See all ${icon('arrowRight')}</a></div>
     <div class="task-list">${open.slice(0, 4).map(bucketRow).join('')
       || `<p class="empty-line">${done ? 'All done. Time to dream up the next one.' : 'Add a trip, a dinner or a place you want to go together.'}</p>`}</div>
     <button class="add-task" data-action="add-bucket">${icon('plus')} Add to the list</button>
@@ -2345,18 +2352,18 @@ function pickHeatDay(iso) {
 // The Bucket list page: everything still to do, kind by kind, then everything done.
 views.bucket = () => {
   const open = bucketOpen(); const done = bucketDone();
-  const groups = Object.entries(BUCKET_KINDS).map(([k, [e, l, n]]) => [e, `${l} · ❤️ ${n} each`, open.filter((b) => kindOf(b) === BUCKET_KINDS[k])]).filter(([, , list]) => list.length);
+  const groups = Object.entries(BUCKET_KINDS).map(([k, [e, l, n]]) => [e, `${l} · ${heartIco()}${n} each`, open.filter((b) => kindOf(b) === BUCKET_KINDS[k])]).filter(([, , list]) => list.length);
   const toEarn = open.reduce((n, b) => n + loveOf(b), 0);
   return `<div class="section-title">Bucket list<span class="spacer"></span><span class="hint">${open.length} to do · ${done.length} done</span></div>
   <div class="bk-page">
     <div class="card">
-      <div class="card-head">${icon('sparkles')}<h2>To do</h2>${toEarn ? `<span class="hint">❤️ ${toEarn} to earn</span>` : ''}</div>
-      ${groups.map(([e, l, list]) => `<h3 class="bk-group">${e} ${l}</h3><div class="task-list">${list.map(bucketRow).join('')}</div>`).join('')
+      <div class="card-head">${icon('sparkles')}<h2>To do</h2>${toEarn ? `<span class="hint">${heartIco()}${toEarn} to earn</span>` : ''}</div>
+      ${groups.map(([e, l, list]) => `<h3 class="bk-group">${l}</h3><div class="task-list">${list.map(bucketRow).join('')}</div>`).join('')
         || '<p class="empty-line">Nothing on the list yet. Add a trip, a dinner or a place you want to go together.</p>'}
       <button class="add-task" data-action="add-bucket">${icon('plus')} Add to the list</button>
     </div>
     <div class="card">
-      <div class="love-total"><b>❤️ ${lovePoints()}</b><span>love points earned together</span></div>
+      <div class="love-total"><b>${heartIco()}${lovePoints()}</b><span>love points earned together</span></div>
       <div class="card-head">${icon('check')}<h2>Done</h2></div>
       ${done.length ? bucketHeat(done) : ''}
       <div class="task-list">${done.map(bucketRow).join('') || '<p class="empty-line">Nothing ticked off yet.</p>'}</div>
@@ -2487,7 +2494,7 @@ function openBucketSheet(b) {
   if (b?.doneAt) {
     openSheet(`${sheetHead(esc(b.text), 'sparkles')}
       ${b.photo ? slides(bkPhotos(b).map((id) => `<button class="bk-memory" data-action="view-photo" data-photo-id="${esc(id)}" aria-label="See the check-in picture full screen">${photoImg(id)}</button>`))
-        : `<p class="bk-memory none"><span class="bk-emoji">${kindOf(b)[0]}</span><span>Ticked off before check-ins had pictures</span></p>`}
+        : `<p class="bk-memory none">${kindIcon(b)}<span>Ticked off before check-ins had pictures</span></p>`}
       <p class="bk-went"><b>${esc(wentLine(b))}</b> · ${dayLabel(isoDay(new Date(b.doneAt)))}${loveTag(b)}</p>
       <details class="bk-adjust"><summary>Edit or remove${icon('chevron', 'chev')}</summary>${fields}</details>`);
     fillPhotos($('#sheet'));
@@ -3737,11 +3744,11 @@ function expenseRow(x, showSplit, hideBox) {
   }
   const both = x.paidBy === 'both';
   const forOther = paidForOther(x) && userOf(x.for);
-  const note = both ? `Each paid ${members().length === 2 ? 'half' : 'a share'}` : x.split ? (showSplit ? `Split · ${fmtCash(x.amount / Math.max(1, members().length))} each` : 'Split')
+  const note = both ? `Each paid ${members().length === 2 ? 'half' : 'a share'}` : x.split ? (showSplit ? `${fmtCash(x.amount / Math.max(1, members().length))} each` : 'Split')
     : forOther ? (showSplit ? `<span class="ex-owe">${esc(forOther.name)} owes ${fmtCash(x.amount)}</span>` : '') : `Just ${u?.name}`;
   return `<button class="row expense" data-action="edit-expense" data-id="${x.id}">
     ${avatar(x.paidBy, 'md')}
-    <span class="ex-main"><b><span class="ex-cat-ico" title="${EXPENSE_CATS[expenseCat(x)][1]}">${EXPENSE_CATS[expenseCat(x)][0]}</span> ${esc(x.title)}</b><small>${both ? `${everyoneLabel()} paid` : forOther ? `${u?.name} paid for ${esc(forOther.name)}` : `${u?.name} paid`}${note ? ` · ${note}` : ''}${!hideBox && boxOf(x) ? ` · ${esc(boxOf(x).name)}` : ''}</small></span>
+    <span class="ex-main"><b>${catIcon(expenseCat(x))}${esc(x.title)}</b><small>${both ? `${everyoneLabel()} paid` : forOther ? `${u?.name} paid for ${esc(forOther.name)}` : `${u?.name} paid`}${note ? ` · ${note}` : ''}${!hideBox && boxOf(x) ? ` · ${esc(boxOf(x).name)}` : ''}</small></span>
     ${x.receipt ? `<span class="ex-receipt" aria-label="Has a receipt">${icon('receipt')}</span>` : ''}
     <span class="ex-amt">${fmtCash(x.amount)}</span></button>`;
 }
@@ -3868,7 +3875,7 @@ function categoryList(list) {
   const showSplit = state.settings.showSplit !== false;
   const inCat = (id) => list.filter((x) => expenseCat(x) === id).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   return `<div class="trend-places">${cats.map((c) => `<details class="cat-group">
-    <summary class="trend-place"><span class="ex-main"><b>${EXPENSE_CATS[c.id].join(' ')}</b><small>${c.count} expense${c.count === 1 ? '' : 's'} · ${Math.round((c.total / sum) * 100)}%</small></span>
+    <summary class="trend-place"><span class="ex-main"><b>${catIcon(c.id)}${EXPENSE_CATS[c.id][1]}</b><small>${c.count} expense${c.count === 1 ? '' : 's'} · ${Math.round((c.total / sum) * 100)}%</small></span>
       <span class="trend-pbar"><i style="width:${((c.total / cats[0].total) * 100).toFixed(1)}%"></i></span><span class="ex-amt">${fmtCash(c.total)}</span>${icon('chevron', 'chev')}</summary>
     <div class="list cat-items">${inCat(c.id).map((x) => `<div class="cat-item"><span>${dayLabel(x.date)}</span>${expenseRow(x, showSplit)}</div>`).join('')}</div>
   </details>`).join('')}</div>`;
