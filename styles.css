@@ -690,7 +690,7 @@ label.btn { cursor: pointer; }
 .list + .day-tasks { margin-top: 10px; }
 
 .wk { --gutter: 56px; --hour: 52px; }
-.wk-head, .wk-allrow, .wk-grid { display: grid; grid-template-columns: var(--gutter) repeat(7, minmax(0, 1fr)); }
+.wk-head, .wk-allrow, .wk-grid { display: grid; grid-template-columns: var(--gutter) repeat(var(--days, 7), minmax(0, 1fr)); }
 .wk-day { text-align: center; padding-bottom: 8px; }
 .wk-day small { display: block; font-size: 12px; color: var(--text-3); font-weight: 500; text-transform: uppercase; letter-spacing: .04em; }
 .wk-day b { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; margin-top: 2px; font-variant-numeric: tabular-nums; }
@@ -860,9 +860,9 @@ label.btn { cursor: pointer; }
   transition: transform .15s ease, opacity .2s;
 }
 .fab:active { transform: scale(.92); }
-body.dome-open .fab, body.fab-away .fab { opacity: 0; transform: scale(.6); pointer-events: none; }
+body.dome-open .fab { opacity: 0; transform: scale(.6); pointer-events: none; }
 @media (max-width: 899.98px) {
-  .fab { right: 16px; bottom: calc(88px + env(safe-area-inset-bottom) - var(--stuck, 0px)); width: 56px; height: 56px; }
+  .fab { right: 12px; bottom: calc(16px + env(safe-area-inset-bottom) - var(--stuck, 0px)); width: 56px; height: 56px; }
   .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 }
 .demo-note { font-size: 12px; color: var(--text-3); text-align: center; margin-top: 18px; }
@@ -1033,6 +1033,8 @@ body.dome-open .fab, body.fab-away .fab { opacity: 0; transform: scale(.6); poin
 .settings .setup ol { padding-left: 18px; }
 @media (max-width: 600px) {
   .settings .setting-row { flex-wrap: wrap; row-gap: 10px; }
+  /* Long hints keep a readable width; the buttons drop below them instead of squeezing them. */
+  .settings .setting-row > div:first-child { flex: 1 1 150px; }
   .settings .setting-row .seg { margin-left: auto; }
 }
 
@@ -2115,3 +2117,67 @@ body.sheet-open .tabs, body.sheet-open .fab { opacity: 0; transform: translateY(
   .main, .tabs { transition: none !important; }
   body.sheet-open .main { transform: none; filter: none; }
 }
+
+/* ---------- The + sits at the end of the tab bar (Dec 2026 UX plan) ----------
+   It used to float in the corner above the bar and covered ticks and amounts at rest. Now it
+   lines up with the bar, outside the capsule, so sliding along the tabs never lands on it. */
+@media (max-width: 899.98px) {
+  .tabs { right: 78px; }
+}
+@media (max-width: 429.98px) { .tab-tail { display: none; } }
+@media (min-width: 900px) {
+  .tabs { margin-left: -287px; }
+  .fab { left: calc(50% + 225px); right: auto; bottom: calc(27px + env(safe-area-inset-bottom) - var(--stuck, 0px)); width: 62px; height: 62px; }
+}
+/* Pages with nothing to add (Settings, Feed) give the bar its full width back. */
+@media (max-width: 899.98px) { body:has(#fab[hidden]) .tabs { right: 12px; } }
+@media (min-width: 900px) { body:has(#fab[hidden]) .tabs { margin-left: -250px; } }
+/* Fridge-wide screens: Inventory puts the shopping list beside the food instead of stretching both
+   across 1,300px, and Home's sticky notes share the row instead of bunching on the left. */
+@media (min-width: 1100px) {
+  .inv-cols { display: grid; grid-template-columns: 2fr 3fr; gap: 18px; align-items: start; }
+  .inv-cols .shop-card { margin-bottom: 0; }
+  .inv-cols .fr-chips { margin-top: 0; }
+}
+@media (min-width: 900px) {
+  .notes-board .sticky { flex: 1 1 0; width: auto; max-width: 440px; }
+  .notes-board .note-add { flex: 0 0 120px; }
+}
+/* Phones: sticky notes wrap two to a row instead of a sideways strip that hid the third note
+   and fought the swipe between pages. */
+@media (max-width: 600px) {
+  .notes-board { flex-wrap: wrap; overflow: visible; gap: 18px 14px; padding-right: 4px; scroll-snap-type: none; }
+  .notes-board .sticky { width: calc(50% - 7px); }
+  .notes-board .note-add { width: 100%; min-height: 48px; flex-direction: row; gap: 8px; }
+}
+/* Phones: every tick answers to at least a 44px touch, without changing how it looks. */
+@media (max-width: 899.98px) {
+  .check, .tev-check { position: relative; }
+  .check:not(.burst)::after, .tev-check:not(.burst)::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; }
+  .tev-check:not(.burst)::after { inset: -10px; }
+}
+/* Phone sheets sit above the iPhone keyboard (--kb is set from the visual viewport), and Save
+   stays in reach at the bottom while a long form scrolls. */
+@media (max-width: 600px) {
+  .sheet { bottom: var(--kb, 0px); max-height: calc(90dvh - var(--kb, 0px)); }
+  .sheet .sheet-actions { position: sticky; bottom: 0; z-index: 2; padding-top: 12px; background: var(--card); }
+}
+/* Money: the category card's month / six-month switch, and stat tiles that never clip. */
+.seg.seg-sm { padding: 3px; }
+.seg.seg-sm button { padding: 6px 10px; font-size: 13px; }
+.money-cats .card-head { flex-wrap: wrap; row-gap: 8px; }
+.trend-tiles b.none { font-size: 14px; font-weight: 500; color: var(--text-3); white-space: normal; }
+.trend-tiles .tile-sub { margin: 2px 0 0; font-size: 12px; color: var(--text-3); }
+/* Dark sticky notes: the who-and-when line reads at full strength (it fell just under AA). */
+:root[data-theme="dark"] .sticky small { opacity: 1; }
+/* Home: first steps for a brand-new household. */
+.guide-card { margin-bottom: 16px; }
+.guide-card .card-head .hint { margin-left: 8px; }
+.guide-step { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; text-align: left; width: 100%; }
+.guide-step > span:nth-child(2) { flex: 1; min-width: 0; }
+.guide-step small { display: block; color: var(--text-3); font-size: 13px; }
+.guide-step .check { width: 28px; height: 28px; font-size: 15px; }
+.guide-step .check::after { display: none; }
+.guide-step.done b { color: var(--text-3); text-decoration: line-through; font-weight: 400; }
+.guide-card .card-head .hint, .guide-card .link-btn { white-space: nowrap; }
+@media (max-width: 600px) { .guide-card .card-head h2 { font-size: 18px; } }

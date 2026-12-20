@@ -764,7 +764,10 @@ const PAGES = [
   { id: 'privacy', label: 'Privacy', icon: 'shield', link: true },
 ];
 const MAIN = PAGES.filter((p) => p.main);
-const MORE = PAGES.filter((p) => !p.main && !p.link);
+// Pages that can't work on this copy of the app (no sync set up, no Fitbit app) stay out of the
+// half circle rather than open on a "not set up" dead end.
+const pageWorks = (p) => (p.id !== 'feed' || accountAvailable()) && (p.id !== 'health' || healthAvailable());
+const MORE = PAGES.filter((p) => !p.main && !p.link && pageWorks(p));
 // The half circle holds the More pages plus Send feedback, which opens an email instead of a page.
 // The site's admins also get Admin, just before Feedback (and a row at the top of Settings).
 const FEEDBACK = { id: 'feedback', label: 'Feedback', icon: 'mail' };
@@ -987,8 +990,11 @@ $('#dome-scrim').addEventListener('pointerdown', (e) => { e.preventDefault(); cl
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && domeOpen) { closeDome(); $('#tabs [data-page="more"]').focus(); } });
 window.addEventListener('resize', () => { if (domeOpen) closeDome(); });
 window.addEventListener('resize', () => fitWeek($('#view')));
+// The top strip shrinks with an animation when you leave Home, so the week is measured again
+// as it settles; measuring once, mid-shrink, left the fridge's week stopping at 4 PM.
+new ResizeObserver(() => { if (currentRoute() === 'calendar') fitWeek($('#view')); }).observe($('#hero'));
 
-// One add button, in the same corner on every page. Pages that can add more than one kind of
+// One add button, at the end of the tab bar on every page. Pages that can add more than one kind of
 // thing open a short menu.
 const FAB = {
   home: { action: 'add-menu', label: 'Add' },
@@ -1368,6 +1374,28 @@ function todayEvent(e, i, all) {
 
 // Home answers "what needs us today?" at a glance: how many chores each person has left,
 // what to use up in the kitchen, then today's list and what's coming.
+// A brand-new household lands on empty cards, so Home shows five first steps until they're done
+// (or hidden). Households already in full swing (30+ stars ticked) never see it.
+function guideCard() {
+  if (state.settings.guideDone || (state.log || []).length >= 30) return '';
+  const steps = [
+    { done: state.tasks.length >= 3, label: 'Add three chores', note: 'Dishes, trash, laundry: whoever ticks one earns stars', act: 'data-action="add-task"' },
+    { done: state.events.length > 0, label: 'Put something on the calendar', note: 'A dinner, a dentist visit, a trip', act: 'data-action="add-event"' },
+    { done: (state.notes || []).length > 0, label: 'Leave a sticky note', note: 'It stays on the fridge until someone takes it down', act: 'data-action="add-note"' },
+    { done: (state.shopping || []).length > 0, label: 'Start the shopping list', note: 'Everyone can add to it from their phone', act: 'href="#/fridge"' },
+    ...(accountAvailable() ? [{ done: !!houseHome, label: 'Connect your phones', note: 'Sign in so every screen shows the same home', act: 'href="#/settings"' }] : []),
+  ];
+  const left = steps.filter((x) => !x.done).length;
+  if (!left) return '';
+  const row = (x) => x.done
+    ? `<div class="row guide-step done"><span class="check on">${icon('check')}</span><span><b>${x.label}</b></span></div>`
+    : `<${x.act.startsWith('href') ? 'a' : 'button'} class="row guide-step" ${x.act} data-d="${isoDay(new Date())}"><span class="check"></span><span><b>${x.label}</b><small>${x.note}</small></span>${icon('chevron', 'chev')}</${x.act.startsWith('href') ? 'a' : 'button'}>`;
+  return `<div class="card guide-card">
+    <div class="card-head">${icon('sparkles')}<h2>Get your home going</h2><span class="hint">${steps.length - left} of ${steps.length}</span><span class="spacer"></span>
+      <button class="link-btn" data-action="guide-hide">Hide</button></div>
+    <div class="list">${steps.map(row).join('')}</div>
+  </div>`;
+}
 function glanceRow() {
   // One slim pill per person who still has chores; once everyone is done they fold into one quiet pill.
   const left = members().map((u) => [u, tasksFor(u.id).filter(isOwed).length]);
@@ -1433,7 +1461,7 @@ views.home = () => {
   const tasks = tasksToday().sort((a, b) => isDone(a) - isDone(b) || order.indexOf(a.who) - order.indexOf(b.who));
   const lead = leadLine();
   const next = state.events.filter((e) => e.date > today).sort(byStart).slice(0, 4);
-  return `${houseFullBanner()}${joinNotice()}${thanksInbox()}${bucketInbox()}${collageInbox()}${glanceRow()}${notesBoard()}
+  return `${houseFullBanner()}${joinNotice()}${thanksInbox()}${bucketInbox()}${collageInbox()}${guideCard()}${glanceRow()}${notesBoard()}
   <div class="grid-home">
     <div class="card a-today">
       <div class="card-head">${icon('checkSquare')}<h2>Today</h2>${lead ? `<a class="link" href="#/tasks">${lead} ${icon('arrowRight')}</a>` : ''}</div>
@@ -1489,9 +1517,14 @@ function laneLayout(events) {
   return items;
 }
 
+// On a phone, seven columns are 40px each and every title reads "Y…", so Week shows three days
+// at a time there, starting from the day picked, and the arrows step three days.
+const narrowWeek = () => matchMedia('(max-width: 600px)').matches;
+const weekSpan = () => (narrowWeek() ? 3 : 7);
+const weekFirst = () => (narrowWeek() ? new Date(calCursor.getFullYear(), calCursor.getMonth(), calCursor.getDate()) : addDays(calCursor, -calCursor.getDay()));
 function weekView() {
-  const start = addDays(calCursor, -calCursor.getDay());
-  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const start = weekFirst();
+  const days = Array.from({ length: weekSpan() }, (_, i) => addDays(start, i));
   const todayIso = isoDay(new Date());
   const hours = Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + i);
   const now = new Date();
@@ -1517,7 +1550,7 @@ function weekView() {
           <span class="wk-ev-top">${eventDone(e) ? icon('check', 'ev-done') : avatar(e.who, 'xs')}<b>${timeLabel(e)}</b>${impTag(e)}</span><span class="wk-ev-title">${esc(e.title)}</span></button>`;
       }).join('')}${nowLine}</div>`;
   }).join('');
-  return `<div class="wk">
+  return `<div class="wk" style="--days:${days.length}">
     <div class="wk-head"><div></div>${head}</div>
     <div class="wk-allrow"><div class="wk-gutter-label">All day${calChores() && days.some((d) => isoDay(d) === todayIso) && state.tasks.length ? '<br>&amp; chores' : ''}</div>${allDay}</div>
     <div class="wk-scroll" id="wk-scroll">
@@ -1597,8 +1630,8 @@ const calTasksToday = () => tasksToday().filter((t) => calShows(t.who));
 const monthly = () => calView() === 'month' || calView() === 'trip';
 function calTitle() {
   if (monthly()) return calCursor.toLocaleDateString([], { month: 'long', year: 'numeric' });
-  const s = addDays(calCursor, -calCursor.getDay());
-  const e = addDays(s, 6);
+  const s = calView() === 'week' ? weekFirst() : addDays(calCursor, -calCursor.getDay());
+  const e = addDays(s, calView() === 'week' ? weekSpan() - 1 : 6);
   const mon = (d) => d.toLocaleDateString([], { month: 'short' });
   const endPart = s.getMonth() === e.getMonth() ? e.getDate() : `${mon(e)} ${e.getDate()}`;
   return `${mon(s)} ${s.getDate()} – ${endPart}, ${e.getFullYear()}`;
@@ -1618,7 +1651,7 @@ views.calendar = () => {
       <span class="spacer"></span>
       ${v === 'trip' ? '' : `<div class="seg cal-who" role="group" aria-label="Whose schedule">${[['', 'Everyone'], ...members().map((u) => [u.id, u.name])].map(([id, l]) => `<button class="${calWho() === id ? 'on' : ''}" data-action="cal-who" data-who="${id}" aria-pressed="${calWho() === id}">${l}</button>`).join('')}</div>
       <button class="chip-toggle${calChores() ? ' on' : ''}" data-action="cal-chores" aria-pressed="${calChores()}" aria-label="Chores">${icon('checkSquare')} Chores</button>`}
-      <div class="seg">${Object.entries(CAL_VIEWS).map(([x, l]) => `<button class="${v === x ? 'on' : ''}" data-action="cal-view" data-v="${x}">${l}</button>`).join('')}</div>
+      <div class="seg">${Object.entries(CAL_VIEWS).map(([x, l]) => `<button class="${v === x ? 'on' : ''}" data-action="cal-view" data-v="${x}">${x === 'week' && narrowWeek() ? '3 days' : l}</button>`).join('')}</div>
     </div>
     <div class="cal-body">${v === 'trip' ? itineraryView() : v === 'month' ? monthView() : v === 'agenda' ? agendaView() : weekView()}</div>
   </div>`;
@@ -1916,7 +1949,7 @@ function boardParts() {
       ${activeDays >= 3 ? `<div class="card">${boardChart(period, state.log || [])}</div>` : ''}
       <div class="card">
         <div class="card-head">${icon('star')}<h2>Recent stars</h2></div>
-        <div class="list lb-recent">${recent.map((l) => `<div class="lb-row">${avatar(l.who, 'sm')}<span><b>${esc(l.title)}</b><small>${l.kind === 'event' ? 'Event' : 'Chore'} · ${dayLabel(l.date)}</small></span><em>+${l.stars}</em>${thankBtn(l.id, l.who, l.title)}</div>`).join('')}</div>
+        <div class="list lb-recent">${recent.map((l) => `<div class="lb-row">${avatar(l.who, 'sm')}<span><b>${esc(l.title)}</b><small>${userOf(l.who)?.name ? `${esc(userOf(l.who).name)} · ` : ''}${l.kind === 'event' ? 'Event' : 'Chore'} · ${dayLabel(l.date)}</small></span><em>+${l.stars}</em>${thankBtn(l.id, l.who, l.title)}</div>`).join('')}</div>
       </div>
     </div>` : '';
   const note = tied && ranked[0].stars > 0 ? '<p class="hint lb-note">All square. The next tick takes the lead.</p>' : '';
@@ -2604,14 +2637,6 @@ document.addEventListener('scroll', (e) => {
   box.parentElement.querySelectorAll('.slide-dots i').forEach((d, i) => d.classList.toggle('on', i === at));
 }, true);
 
-// The + button steps aside while you scroll down a list, so it never hides a row's tick, and
-// comes back as soon as you scroll up or reach the top or the end.
-let fabY = 0;
-addEventListener('scroll', () => {
-  const y = scrollY; const end = y + innerHeight >= document.documentElement.scrollHeight - 40;
-  document.body.classList.toggle('fab-away', y > 80 && y > fabY && !end);
-  fabY = y;
-}, { passive: true });
 
 function startSocial() {
   const u = account.user;
@@ -3762,7 +3787,7 @@ views.piggy = () => {
       <div class="list">${xs.map((x) => expenseRow(x, showSplit)).join('')}</div></div>`).join('')
     : `<div class="piggy-empty">${icon('piggy')}<p>Nothing logged for ${monthName(key)} yet.</p><div class="fr-empty-btns"><button class="btn" data-action="add-expense">${icon('plus')} Add an expense</button><label class="btn ghost">${icon('receipt')} Scan receipt<input type="file" id="receipt-money" accept="image/*" hidden></label></div></div>`}
   </div>
-  ${list.length ? categoryCard(list) : ''}
+  ${categoryCard(list, key)}
   ${months.length ? trendCard(key, months) : ''}
   ${boxes ? '' : boxesCard(key)}
   </div>`;
@@ -3839,10 +3864,19 @@ function categoryList(list) {
     <div class="list cat-items">${inCat(c.id).map((x) => `<div class="cat-item"><span>${dayLabel(x.date)}</span>${expenseRow(x, showSplit)}</div>`).join('')}</div>
   </details>`).join('')}</div>`;
 }
-function categoryCard(list) {
+// One breakdown by category, for the month shown or the six months up to it (it used to appear
+// twice: here, and again as "Where it went" under Month by month).
+let catSpan = 'month';
+function categoryCard(list, key) {
+  const six = monthTrend(allExpenses(), members().map((u) => u.id), key, TREND_MONTHS);
+  const short = (k) => monthBounds(k)[0].toLocaleDateString([], { month: 'short' });
+  const span = catSpan === 'six' && six.spent.length ? 'six' : 'month';
+  const shown = span === 'six' ? six.spent : list;
+  if (!shown.length) return '';
   return `<div class="card money-cats">
-    <div class="card-head">${icon('chart')}<h2>By category</h2></div>
-    ${categoryList(list)}
+    <div class="card-head">${icon('chart')}<h2>By category</h2><span class="spacer"></span>
+      <div class="seg seg-sm">${[['month', 'This month'], ['six', `${short(six.months[0].key)} – ${short(key)}`]].map(([v, l]) => `<button class="${span === v ? 'on' : ''}" data-action="cat-span" data-v="${v}">${l}</button>`).join('')}</div></div>
+    ${categoryList(shown)}
   </div>`;
 }
 
@@ -3870,13 +3904,11 @@ function trendCard(key, months) {
     <div class="card-head">${icon('chart')}<h2>Month by month</h2></div>
     <div class="trend-tiles">
       <div><small>Average a month</small><b>${whole(t.average)}</b></div>
-      <div><small>vs ${monthName(prev.key).split(' ')[0]}</small><b class="${change === null ? '' : change > 0 ? 'up' : 'down'}">${change === null ? '–' : `${change > 0 ? '+' : ''}${Math.round(change * 100)}%`}</b></div>
-      <div><small>Biggest month</small><b>${top.total ? `${short(top.key)} · ${whole(top.total)}` : '–'}</b></div>
+      <div><small>vs ${monthName(prev.key).split(' ')[0]}</small><b class="${change === null ? 'none' : change > 0 ? 'up' : 'down'}">${change === null ? 'No data yet' : `${change > 0 ? '+' : ''}${Math.round(change * 100)}%`}</b></div>
+      <div><small>Biggest month</small><b>${top.total ? whole(top.total) : '–'}</b>${top.total ? `<small class="tile-sub">in ${monthName(top.key).split(' ')[0]}</small>` : ''}</div>
     </div>
     <div class="trend-chart">${bars}</div>
     ${members().length > 1 ? `<div class="spend-key">${members().map((u) => `<span><i class="key bar-${u.color}"></i>${u.name}</span>`).join('')}<span><i class="key avg"></i>Average</span></div>` : ''}
-    ${t.spent.length ? `<h3 class="trend-sub">Where it went · ${short(t.months[0].key)} – ${short(key)}</h3>
-    ${categoryList(t.spent)}` : ''}
     ${months.length > 1 ? `<h3 class="trend-sub">Every month</h3>
     <div class="list">${months.map((m) => { const s2 = expenseStats(expensesIn(m)); return `<button class="row month-row${m === key ? ' on' : ''}" data-action="piggy-goto" data-m="${m}">
       <span class="ex-main"><b>${monthName(m)}</b><small>${members().map((u) => `${u.name} ${fmtCash(s2.paid[u.id])}`).join(' · ')}</small></span><span class="ex-amt">${fmtCash(s2.total)}</span></button>`; }).join('')}</div>` : ''}
@@ -4149,9 +4181,9 @@ views.fridge = () => {
   const soon = items.filter((it) => daysLeft(it) !== null && daysLeft(it) <= 2).length;
   const chip = (id, label, n) => `<button class="chip${fridgeCat === id ? ' on' : ''}" data-action="fridge-cat" data-v="${id}">${label}<span>${n}</span></button>`;
   return `<div class="section-title">Inventory<span class="spacer"></span><span class="hint">${soon ? `${soon} to use soon` : 'All fresh'}</span></div>
-  ${shoppingCard()}
+  <div class="inv-cols"><div>${shoppingCard()}</div><div>
   <div class="chips fr-chips">${chip('all', 'All', items.length)}${cats.map((c) => chip(c.id, c.label, items.filter((it) => catOf(it.cat).id === c.id).length)).join('')}</div>
-  <div class="card"><div class="fr-list">${shown.map(fridgeRow).join('')}</div></div>`;
+  <div class="card"><div class="fr-list">${shown.map(fridgeRow).join('')}</div></div></div></div>`;
 };
 const catSelect = (id, cur) => `<select class="input" id="${id}">${FRIDGE_CATS.map((c) => `<option value="${c.id}"${c.id === cur ? ' selected' : ''}>${c.label}</option>`).join('')}</select>`;
 function openFridgeSheet(it) {
@@ -4605,6 +4637,8 @@ views.settings = () => {
   <div class="settings">
   <div class="section-title">Settings</div>
     ${adminRow()}
+    <h3 class="set-group">Household</h3>
+    ${houseCard()}
     <h3 class="set-group">Display</h3>
     <div class="card">
       <div class="field"><label for="set-place">Weather location</label>
@@ -4622,10 +4656,7 @@ views.settings = () => {
       <div class="setting-row"><div><b>Show who owes whom</b><div class="hint">The ${splitWord()} balance and Settle up on the Money tab.</div></div>
         <button class="switch" role="switch" aria-checked="${s.showSplit !== false}" data-action="toggle-split" aria-label="Show who owes whom"></button></div>
     </div>
-    <h3 class="set-group">Household</h3>
-    ${houseCard()}
-    <h3 class="set-group">Connections</h3>
-    <div class="card conns">
+    ${(() => { const c = `
       ${ENERGY_ON ? connRow('pge', 'zap', 'PG&amp;E energy', energyDays().length ? `${energyDays().length} days of data${pge.ok ? '' : ' · not syncing'}` : 'Not connected', pge.ok, `
         ${syncBanner(true, false)}
         <div class="field"><label for="energy-pass">Sync passphrase</label>
@@ -4637,12 +4668,13 @@ views.settings = () => {
           ${energyPass ? `<button class="btn ghost" data-action="energy-disconnect">Stop syncing</button>` : ''}
           ${energyDays().length ? `<button class="btn ghost" data-action="clear-energy">${icon('trash')} Remove data</button>` : ''}
         </div>`) : ''}
-      ${connRow('fitbit', 'heart', 'Fitbit health', !healthAvailable() ? 'Not set up for this site' : fit.length ? `${fit.map((u) => u.name).join(' and ')} connected` : 'Nobody connected yet', healthAvailable() && fit.length > 0, healthBody())}
-      ${emailConn()}
-    </div>
+      ${!healthAvailable() ? '' : connRow('fitbit', 'heart', 'Fitbit health', !healthAvailable() ? 'Not set up for this site' : fit.length ? `${fit.map((u) => u.name).join(' and ')} connected` : 'Nobody connected yet', healthAvailable() && fit.length > 0, healthBody())}
+      ${accountAvailable() ? emailConn() : ''}
+`; return c.trim() ? `<h3 class="set-group">Connections</h3>
+    <div class="card conns">${c}</div>` : ''; })()}
     <h3 class="set-group">Danger zone</h3>
     <div class="card">
-      <p class="hint">Display settings stay on this device. Events, chores and expenses are shared with your other devices when sync is on. <a href="#/privacy">What is kept and who sees it</a></p>
+      <p class="hint">Display settings stay on this device. Events, chores and expenses are shared with your other devices when sync is on. <a href="#/privacy">See what is kept and who sees it.</a></p>
       <div class="danger-btns">
         <button class="btn danger" data-action="reset">${icon('trash')} Clear events and chores</button>
         ${account.user ? `<button class="btn danger" data-action="acct-delete">${icon('trash')} Delete my account</button>` : ''}
@@ -5091,9 +5123,11 @@ const actions = {
     const d = Number(el.dataset.d);
     calCursor = monthly()
       ? new Date(calCursor.getFullYear(), calCursor.getMonth() + d, 1)
-      : addDays(calCursor, d * 7);
+      : addDays(calCursor, d * (calView() === 'week' ? weekSpan() : 7));
   },
   'cal-today': () => { calCursor = new Date(); },
+  'cat-span': (el) => { catSpan = el.dataset.v; },
+  'guide-hide': () => { state.settings.guideDone = true; save(); },
   'cal-view': (el) => { state.settings.calPick = el.dataset.v; save(); setFab(currentRoute()); },
   'cal-who': (el) => { state.settings.calWho = el.dataset.who; save(); },
   'cal-chores': () => { state.settings.calChores = !state.settings.calChores; save(); },
@@ -6200,6 +6234,15 @@ function remeasureViewport() {
 }
 document.addEventListener('focusout', () => setTimeout(remeasureViewport, 350));
 window.visualViewport?.addEventListener('resize', () => setTimeout(unstickViewport, 60));
+// With the keyboard up, a phone sheet rides on top of it instead of hiding its Save button behind it.
+function keyboardLift() {
+  const vv = window.visualViewport; const root = document.documentElement;
+  const kb = vv && textField(document.activeElement) ? Math.round(innerHeight - vv.height - vv.offsetTop) : 0;
+  if (kb > 60) root.style.setProperty('--kb', `${kb}px`); else root.style.removeProperty('--kb');
+}
+window.visualViewport?.addEventListener('resize', keyboardLift);
+window.visualViewport?.addEventListener('scroll', keyboardLift);
+document.addEventListener('focusout', () => setTimeout(keyboardLift, 300));
 addEventListener('resize', unstickViewport);
 addEventListener('orientationchange', () => setTimeout(unstickViewport, 400));
 addEventListener('pageshow', unstickViewport);
