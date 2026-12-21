@@ -2273,3 +2273,89 @@ body.sheet-open .tabs, body.sheet-open .fab { opacity: 0; transform: translateY(
   .fr-chips::-webkit-scrollbar { display: none; }
   .fr-chips .chip { flex: none; }
 }
+
+/* ---------- Transitions pass, Dec 2026 ----------
+   Fifteen places where things jumped, blinked or snapped now move. app.js "Transitions pass"
+   has the measuring side (rows that glide, pop-ups that resize, pictures that zoom). */
+
+/* The sky panel folds into the slim strip (and opens back out on Home) as the page changes,
+   instead of snapping first. It moves as its own layer in the page transition. */
+#hero { view-transition-name: hero; }
+::view-transition-group(hero) { animation-duration: .5s; animation-timing-function: var(--glide); overflow: clip; border-radius: 18px; }
+::view-transition-old(hero) { animation: vt-fade-out .25s ease-out both; }
+::view-transition-new(hero) { animation: vt-fade-in .35s ease-out .1s both; }
+:root[data-nav] .hero { transition: none; }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+
+/* The + grows in on pages that have one and shrinks away on pages that don't, during the page change. */
+::view-transition-old(fab):only-child { display: block; animation: fab-out .2s cubic-bezier(.4, 0, 1, 1) both; }
+::view-transition-new(fab):only-child { animation: fab-in .45s var(--spring) .1s both; }
+@keyframes fab-out { to { opacity: 0; transform: scale(.5); } }
+@keyframes fab-in { from { opacity: 0; transform: scale(.5); } }
+/* The + fades as well as shrinks when it steps aside while scrolling (the fade had been lost). */
+.fab { transition: transform .5s var(--spring), opacity .25s ease, background-color .2s, box-shadow .2s; }
+body.dome-open .fab, body.fab-away .fab { transition: transform .25s cubic-bezier(.4, 0, 1, 1), opacity .2s ease-in; }
+
+/* Light and dark: the new colours spread out in a circle from the button you tapped. */
+:root[data-vt="theme"] #hero, :root[data-vt="theme"] #view, :root[data-vt="theme"] .tabs, :root[data-vt="theme"] .fab { view-transition-name: none; }
+:root[data-vt="theme"]::view-transition-old(root) { display: block; animation: none; }
+:root[data-vt="theme"]::view-transition-new(root) { animation: theme-reveal .6s var(--glide) both; }
+@keyframes theme-reveal { from { clip-path: circle(0 at var(--tx, 50%) var(--ty, 0)); } to { clip-path: circle(var(--tr, 150vmax) at var(--tx, 50%) var(--ty, 0)); } }
+
+/* Calendar: the next month or week slides in from the side you went to; Today slides toward today. */
+.cal-body.cal-next { animation: cal-in-next .42s var(--glide) both; }
+.cal-body.cal-prev { animation: cal-in-prev .42s var(--glide) both; }
+@keyframes cal-in-next { from { opacity: 0; transform: translateX(36px); } }
+@keyframes cal-in-prev { from { opacity: 0; transform: translateX(-36px); } }
+
+/* Un-ticking: the tick drains out and the circle gives a small press, instead of going blank. */
+.check, .tc-check { transition: transform .5s var(--spring), background-color .25s, border-color .25s, color .2s, box-shadow .2s; }
+.check.untick, .tc-check.untick { animation: untick .36s var(--glide); }
+@keyframes untick { 30% { transform: scale(.86); } }
+
+/* Switches slide (the knob used to teleport whenever the page redrew). */
+.switch { transition: transform .5s var(--spring), background-color .25s, border-color .25s; }
+.switch::after { transition: transform .4s var(--spring), width .2s; }
+.switch:active::after { width: 30px; }
+.switch[aria-checked="true"]:active::after { transform: translateX(20px); }
+
+/* The note at the bottom slips back down and fades when it goes. */
+.toast.leaving { animation: toast-out .24s cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, 14px) scale(.96); } }
+
+/* Hidden-note bubble: grows out of the icon (it used to jump sideways as it opened). */
+.note-peek:not([hidden]) { animation: none; }
+.note-peek.peek-down { animation: peek-down .26s var(--glide) both; }
+.note-peek.peek-up { animation: peek-up .26s var(--glide) both; }
+@keyframes peek-down { from { opacity: 0; transform: translateY(-6px) scale(.9); } }
+@keyframes peek-up { from { opacity: 0; transform: translateY(6px) scale(.9); } }
+
+/* Pictures fade in the first time they arrive instead of popping in. */
+img.photo-in { animation: photo-in .45s ease-out both; }
+@keyframes photo-in { from { opacity: 0; } }
+
+/* Full-screen picture: the close button eases in after the picture lands, and both go on close. */
+.photo-view .close { animation: vt-fade-in .3s ease-out .2s both; }
+.photo-view.leaving .close { animation: vt-fade-out .12s ease-in forwards; }
+.photo-view.leaving { pointer-events: none; }
+
+/* Pop-ups: the dim and blur behind lift with the sheet as it closes, not before it. */
+.sheet-backdrop:not([hidden]) { animation: backdrop-in .35s ease-out; }
+.sheet-backdrop.closing { animation: backdrop-out .28s ease-in forwards; }
+/* On a phone the sheet rides up and down with the keyboard instead of jumping. */
+@media (max-width: 600px) {
+  .sheet { transition: bottom .3s var(--glide), max-height .3s var(--glide); }
+  .sheet.dragging { transition: none; }
+}
+
+/* Removed rows fade where they stood while the rest close the gap (app.js glideRows). */
+.ghost-row { transition: none !important; }
+
+/* Getting in: each step of sign-in / start / join rises in like a page (app.js renderView). */
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-body.cal-next, .cal-body.cal-prev, .check.untick, .tc-check.untick, .toast.leaving, .note-peek.peek-down, .note-peek.peek-up,
+  img.photo-in, .photo-view .close, .sheet-backdrop:not([hidden]), .sheet-backdrop.closing { animation: none !important; }
+  .switch, .switch::after, .check, .tc-check, .fab, .sheet { transition: none !important; }
+}

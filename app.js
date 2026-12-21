@@ -29,6 +29,8 @@ const members = () => sortMembers(state.members);
 const userOf = (id) => members().find((u) => u.id === id);
 
 const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const GLIDE = 'cubic-bezier(.32, .72, 0, 1)';
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
 // A new household starts empty: the first-run screen asks who lives here.
@@ -114,15 +116,30 @@ function fmtTime(date, withMinutes = true) {
 // A short note at the bottom of the screen. Each extra argument is a [label, fn] button.
 function toast(msg, ...btns) {
   const el = $('#toast');
+  const showing = !el.hidden && !el.classList.contains('leaving');
+  clearTimeout(toast.h); el.classList.remove('leaving');
   el.textContent = msg;
   for (const [label, fn] of btns.filter(Boolean)) {
     const b = Object.assign(document.createElement('button'), { className: 'toast-btn', textContent: label });
-    b.onclick = (e) => { e.stopPropagation(); el.hidden = true; fn(); };
+    b.onclick = (e) => { e.stopPropagation(); hideToast(); fn(); };
     el.append(b);
   }
   el.hidden = false;
+  // A new note over one already showing gives a small nudge, so the change is noticed.
+  if (showing && el.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    el.animate([{ transform: 'translateX(-50%) scale(.94)', opacity: 0.4 }, { transform: 'translateX(-50%) scale(1)', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.34, 1.4, .64, 1)' });
+  }
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => { el.hidden = true; }, btns.some(Boolean) ? 4500 : 2200);
+  toast.t = setTimeout(hideToast, btns.some(Boolean) ? 4500 : 2200);
+}
+// The note slips back down and fades, instead of blinking out.
+function hideToast() {
+  const el = $('#toast');
+  clearTimeout(toast.t);
+  if (el.hidden || el.classList.contains('leaving')) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.hidden = true; return; }
+  el.classList.add('leaving');
+  toast.h = setTimeout(() => { el.hidden = true; el.classList.remove('leaving'); }, 240);
 }
 
 function partOfDay(h) {
@@ -140,7 +157,18 @@ function applyTheme() {
   const h = new Date().getHours();
   const dark = theme === 'dark' || (theme === 'auto' && (h >= 21 || h < 6));
   const season = seasonFor(new Date());
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const next = dark ? 'dark' : 'light';
+  const root = document.documentElement;
+  // Light to dark (and back) spreads out from the button that was tapped, or from the top when
+  // it changes by itself in the evening, instead of the whole screen flashing to the other colours.
+  if (root.dataset.theme && root.dataset.theme !== next && document.startViewTransition && !reducedMotion() && !document.hidden && !root.dataset.nav) {
+    const [x, y] = lastTap && performance.now() - lastTapAt < 1500 ? lastTap : [innerWidth / 2, 0];
+    root.style.setProperty('--tx', `${x}px`); root.style.setProperty('--ty', `${y}px`);
+    root.style.setProperty('--tr', `${Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)))}px`);
+    root.dataset.vt = 'theme';
+    const t = document.startViewTransition(() => { root.dataset.theme = next; });
+    t.finished.finally(() => { delete root.dataset.vt; });
+  } else root.dataset.theme = next;
   if (season) document.documentElement.dataset.season = season;
   else delete document.documentElement.dataset.season;
   // The brand stays rust all year; a season only tints the greeting panel, so the bars don't change.
@@ -1221,7 +1249,13 @@ const pickedNote = () => ($('#item-note')?.value || '').trim().slice(0, ITEM_NOT
 const keepNote = (item) => { if (!item.note) delete item.note; return item; };
 
 // The open note bubble. Any tap, scroll or redraw closes it again.
-function closePeek() { $('#note-peek')?.remove(); }
+function closePeek() {
+  const box = $('#note-peek');
+  if (!box) return;
+  box.removeAttribute('id'); // a new bubble can open while this one fades
+  if (reducedMotion() || !box.animate) { box.remove(); return; }
+  box.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 140, easing: 'ease-in', fill: 'forwards' }).onfinish = () => box.remove();
+}
 function openPeek(el) {
   const item = (el.dataset.kind === 'task' ? state.tasks : state.events).find((x) => x.id === el.dataset.id);
   if (!item?.note) return;
@@ -1232,7 +1266,11 @@ function openPeek(el) {
   const w = box.offsetWidth;
   box.style.left = `${Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2))}px`;
   const below = r.bottom + 8;
-  box.style.top = `${below + box.offsetHeight > innerHeight - 12 ? Math.max(12, r.top - box.offsetHeight - 8) : below}px`;
+  const up = below + box.offsetHeight > innerHeight - 12;
+  box.style.top = `${up ? Math.max(12, r.top - box.offsetHeight - 8) : below}px`;
+  // It grows out of the icon that was tapped.
+  box.style.transformOrigin = `${r.left + r.width / 2 - box.offsetLeft}px ${up ? '100%' : '0'}`;
+  box.classList.add(up ? 'peek-up' : 'peek-down');
 }
 
 function eventChip(e) {
@@ -1684,10 +1722,15 @@ const telLink = (phone) => `tel:${phone.replace(/[^\d+*#]/g, '')}`;
 const withCallLinks = (text) => esc(text).replace(/\+?\d[\d\s().-]{5,}\d/g, (n) => `<a href="${telLink(n)}">${n}</a>`);
 // A picture, filled in once it has loaded (fillPhotos).
 const photoImg = (id, cls = 'pl-photo') => `<img class="${cls}" data-photo="${esc(id)}" alt="" ${photos.peek(id) ? `src="${photos.peek(id)}"` : ''}>`;
+// Pictures fade in the first time they arrive on this screen; after that a redraw shows them at once.
+const photosShown = new Set();
 function fillPhotos(root = document) {
   root.querySelectorAll('img[data-photo]:not([src])').forEach(async (img) => {
-    const data = await photos.get(img.dataset.photo);
-    if (data) img.src = data; else img.classList.add('missing');
+    const id = img.dataset.photo;
+    const data = await photos.get(id);
+    if (!data) { img.classList.add('missing'); return; }
+    if (!photosShown.has(id)) { photosShown.add(id); img.classList.add('photo-in'); }
+    img.src = data;
   });
 }
 
@@ -1848,16 +1891,43 @@ async function addDraftPhotos(files) {
 
 // Full screen, tap anywhere to close. `data` is a picture not saved yet; a tall receipt scrolls.
 async function viewPhoto(id, data = null, tall = false) {
+  // The picture that was tapped, so the big one can grow out of it and shrink back into it.
+  const thumb = [...(id ? document.querySelectorAll(`img[data-photo="${CSS.escape(id)}"]`) : [...document.images].filter((x) => data && x.src === data))]
+    .find((x) => { const r = x.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < innerHeight; });
   const box = Object.assign(document.createElement('div'), { id: 'photo-view', className: `photo-view${tall ? ' tall' : ''}` });
   box.innerHTML = `<img alt=""><button class="btn-round close" aria-label="Close">${icon('x')}</button>`;
+  const img = box.querySelector('img');
+  const still = reducedMotion() || !box.animate;
+  // From the thumbnail's spot and size to the picture's own: a transform for the big image.
+  const fromThumb = () => {
+    const a = thumb?.getBoundingClientRect(); const b = img.getBoundingClientRect();
+    if (!a?.width || !b.width || tall) return { transform: 'scale(.92)', opacity: 0 };
+    const k = Math.max(a.width / b.width, a.height / b.height);
+    return { transform: `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top + a.height / 2 - (b.top + b.height / 2)}px) scale(${k})`, borderRadius: `${16 / k}px`, opacity: 0.6 };
+  };
   // Escape closes the picture only, leaving the day's list open behind it.
   const onKey = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
-  const close = () => { box.remove(); document.removeEventListener('keydown', onKey, true); };
+  let closing = false;
+  const close = () => {
+    if (closing) return; closing = true;
+    document.removeEventListener('keydown', onKey, true);
+    if (still || !img.complete || !img.naturalWidth) { box.remove(); return; }
+    box.classList.add('leaving');
+    img.animate([{ transform: 'none', opacity: 1 }, fromThumb()], { duration: 300, easing: GLIDE, fill: 'forwards' });
+    box.animate([{ backgroundColor: getComputedStyle(box).backgroundColor }, { backgroundColor: 'rgba(8, 10, 16, 0)' }], { duration: 300, easing: 'ease-out', fill: 'forwards' }).onfinish = () => box.remove();
+  };
   box.addEventListener('click', close);
   document.addEventListener('keydown', onKey, true);
   document.body.append(box);
+  if (!still) box.animate([{ backgroundColor: 'rgba(8, 10, 16, 0)' }, { backgroundColor: getComputedStyle(box).backgroundColor }], { duration: 300, easing: 'ease-out' });
   const src = data || await photos.get(id);
-  if (src) box.querySelector('img').src = src; else { close(); toast("That picture hasn't arrived on this screen yet"); }
+  if (!src) { close(); toast("That picture hasn't arrived on this screen yet"); return; }
+  img.src = src;
+  if (still || closing) return;
+  img.style.opacity = '0';
+  try { await img.decode(); } catch { /* shows when it can */ }
+  img.style.opacity = '';
+  if (!closing) img.animate([fromThumb(), { transform: 'none', borderRadius: '12px', opacity: 1 }], { duration: 420, easing: GLIDE });
 }
 
 /* ---------- Tasks ---------- */
@@ -4799,6 +4869,114 @@ function animate(el, cls, ms = cls === 'arrive' ? 950 : 700) {
   clearTimeout(el.animTimers[cls]);
   el.animTimers[cls] = setTimeout(() => el.classList.remove(cls), ms);
 }
+/* ---------- Transitions pass, Dec 2026 ----------
+   Redraws replace a page's HTML, which used to make every change jump: a ticked chore leapt to the
+   bottom, a deleted row vanished and the gap snapped shut, switches teleported. These helpers
+   measure the page before a redraw and animate from there to where things end up. */
+const TOGGLES = '.switch, .check, .tc-check, .chip, .who-opt';
+// One key per drawn item: what it does + which item, counted when an item is drawn twice.
+function keyed(root, sel, keyOf) {
+  const out = new Map(); const seen = {};
+  for (const el of root.querySelectorAll(sel)) {
+    const k = keyOf(el); if (!k) continue;
+    seen[k] = (seen[k] || 0) + 1;
+    out.set(`${k}#${seen[k]}`, el);
+  }
+  return out;
+}
+// Outermost elements that stand for an item (rows, chips, notes), not the tick inside them.
+// Day headings and empty lines between rows glide with them, matched by their words.
+const ROW_SEL = '[data-id], .ag-head, .empty-line, .section-title';
+// A row drawn as a few side-by-side buttons for one item (a chore's text and its tick) moves as one:
+// the box around them is what glides.
+function rowsOf(root) {
+  const out = new Map(); const seen = {}; const done = new Set();
+  for (const el of root.querySelectorAll(ROW_SEL)) {
+    if (el.parentElement.closest('[data-id]')?.closest('#view, #sheet') === root) continue;
+    const id = el.dataset.id;
+    const box = el.parentElement;
+    const host = id && box !== root && box.querySelectorAll(`:scope > [data-id="${CSS.escape(id)}"]`).length > 1 ? box : el;
+    if (done.has(host)) continue;
+    done.add(host);
+    const k = id ? `${host === el ? el.dataset.action || el.className.split(' ')[0] : `box-${host.className.split(' ')[0]}`}|${id}` : `${el.className.split(' ')[0]}|${el.textContent.trim().slice(0, 40)}`;
+    seen[k] = (seen[k] || 0) + 1;
+    out.set(`${k}#${seen[k]}`, host);
+  }
+  return out;
+}
+const togglesOf = (root) => keyed(root, TOGGLES, (el) => ['action', 'id', 'v', 'who'].map((k) => el.dataset[k] || '').join('|') + (el.getAttribute('aria-label') || '') + el.className.split(' ')[0]);
+const toggleState = (el) => `${el.getAttribute('aria-checked')}|${el.getAttribute('aria-pressed')}|${el.classList.contains('on')}`;
+const ROWS_MAX = 400; // a very long page just redraws
+function snapRows(root) {
+  if (!root || reducedMotion()) return null;
+  const rows = rowsOf(root);
+  if (rows.size > ROWS_MAX) return null;
+  const vh = innerHeight;
+  const snap = { rows: new Map(), toggles: new Map() };
+  for (const [k, el] of rows) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom < -vh || r.top > vh * 2 || !r.width) continue; // well off screen: nothing to see
+    snap.rows.set(k, { r, el });
+  }
+  for (const [k, el] of togglesOf(root)) snap.toggles.set(k, { state: toggleState(el), checked: el.getAttribute('aria-checked'), pressed: el.getAttribute('aria-pressed'), on: el.classList.contains('on') });
+  return snap;
+}
+// After the redraw: rows that moved slide from their old spot, new rows rise in, removed rows fade
+// where they were while the rest close the gap, and switches and ticks slide or fill instead of jumping.
+function glideRows(root, snap) {
+  const now = rowsOf(root);
+  const vh = innerHeight;
+  for (const [k, el] of now) {
+    const was = snap.rows.get(k);
+    // Has its own entrance or wiggle; a glide on top would fight it.
+    if (el.classList.contains('burst') || el.classList.contains('stuck') || el.getAnimations().some((a) => a.animationName)) { snap.rows.delete(k); continue; }
+    const r = el.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > vh || !r.width) { snap.rows.delete(k); continue; }
+    if (!was) {
+      if (snap.rows.size || now.size < 40) el.animate([{ opacity: 0, transform: 'translateY(10px) scale(.98)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }], { duration: 420, easing: GLIDE, delay: 60, fill: 'backwards', composite: 'add' });
+      continue;
+    }
+    snap.rows.delete(k);
+    const dx = was.r.left - r.left; const dy = was.r.top - r.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+    // Added on top of the row's own transform (a sticky note's tilt stays put while it moves).
+    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], { duration: 460, easing: GLIDE, composite: 'add' });
+  }
+  // What's left was removed: a copy fades and shrinks where it stood.
+  for (const { r, el } of snap.rows.values()) {
+    if (r.bottom < 0 || r.top > vh) continue;
+    const ghost = el.cloneNode(true);
+    ghost.removeAttribute('id'); ghost.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
+    Object.assign(ghost.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: '0', pointerEvents: 'none', zIndex: '5', boxSizing: 'border-box' });
+    ghost.classList.add('ghost-row'); ghost.setAttribute('aria-hidden', 'true');
+    document.body.append(ghost);
+    ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.94)' }], { duration: 240, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }).onfinish = () => ghost.remove();
+  }
+  // Switches, ticks and chips were drawn with their old look (holdToggles); now let CSS ease to the new one.
+  if (!snap.flips?.length) return;
+  void root.offsetWidth;
+  for (const [el, restore, untick] of snap.flips) { restore(); if (untick && el.matches('.check, .tc-check')) animate(el, 'untick', 400); }
+}
+// Right after a redraw, before anything measures the page: switches, ticks and chips that changed
+// are put back to how they looked a moment ago, so the browser draws the old look once first.
+function holdToggles(root, snap) {
+  snap.flips = [];
+  for (const [k, el] of togglesOf(root)) {
+    const was = snap.toggles.get(k);
+    if (!was || was.state === toggleState(el)) continue;
+    const now = { checked: el.getAttribute('aria-checked'), pressed: el.getAttribute('aria-pressed'), on: el.classList.contains('on') };
+    const set = (v) => {
+      if (v.checked !== null) el.setAttribute('aria-checked', v.checked);
+      if (v.pressed !== null) el.setAttribute('aria-pressed', v.pressed);
+      el.classList.toggle('on', v.on);
+    };
+    set(was); snap.flips.push([el, () => set(now), was.on && !now.on]);
+  }
+}
+
+// Calendar: which way the last arrow went, so the new month or week slides in from that side.
+let calDir = 0;
+
 function renderView(anim) {
   closePeek();
   if ((swipe.on || swipe.busy) && !swipeNav) return; // not mid-swipe; the swipe renders when it lands
@@ -4812,43 +4990,54 @@ function renderView(anim) {
   const g = gateStep();
   document.body.classList.toggle('gated', !!g);
   const typed = g && keepTyped(view);
+  // A new page starts at the top; a redraw of the same page stays where it was.
+  const newPage = shownRoute !== r; shownRoute = r;
+  // Redraws of the same page let rows glide to their new places (see glideRows).
+  const before = !anim && !newPage && !swipeNav ? snapRows(view) : null;
+  const gateWas = shownGate; shownGate = g || '';
   view.innerHTML = !g ? views[r]() : r === 'privacy' ? `<div class="gate-top"><a class="gate-back" href="#/home">${icon('chevron')}Back</a></div>${views.privacy()}` : gateView(g);
+  if (before) holdToggles(view, before);
   typed?.(); // a redraw while signing in (a busy button, an error) keeps what was typed
   fitWeek(view);
   const wk = $('#wk-scroll');
   if (wk) wk.scrollTop = wkScroll ?? Math.max(0, (new Date().getHours() - DAY_START - 1) * HOUR_PX);
   const hm = $('#hm-scroll');
   if (hm) hm.scrollLeft = hm.scrollWidth; // newest weeks in view
-  window.scrollTo(0, y);
+  window.scrollTo(0, newPage && !swipeNav ? 0 : y);
   if (swipeNav) {
     // Arrived by swipe: the page already slid in, so just swap it in place.
     swipeNav = false; anim = null;
     view.style.transition = ''; view.style.transform = ''; dropPeek();
   }
   if (anim === 'fwd' || anim === 'back') animate(view, `enter-${anim}`);
-  else if (anim === 'cal') animate($('.cal-body'), 'fade-in');
+  else if (anim === 'cal') { animate($('.cal-body'), calDir > 0 ? 'cal-next' : calDir < 0 ? 'cal-prev' : 'fade-in'); calDir = 0; }
   if (anim === 'fwd' || anim === 'back' || anim === 'slid') { animate(view, 'arrive'); countUp(view); }
+  // Moving between steps of the getting-in page: the new step rises in like a page.
+  else if (g && gateWas && g !== gateWas) animate(view, 'arrive');
   updateBadge();
   playBurst();
+  if (before) glideRows(view, before);
   fillPhotos(view);
 }
 
-let lastRoute = null;
+let lastRoute = null, shownRoute = null, shownGate = '';
 function render() {
   const r = currentRoute();
   const order = (id) => PAGES.findIndex((p) => p.id === id);
   // The big sky panel is for Home; other pages get a slim strip with the time.
-  $('#hero').classList.toggle('slim', r !== 'home');
-  setFab(r);
+  const chrome = () => { $('#hero').classList.toggle('slim', r !== 'home'); setFab(r); };
   const anim = lastRoute && lastRoute !== r ? (order(r) > order(lastRoute) ? 'fwd' : 'back') : null;
   lastRoute = r;
   // Where the browser can, the old page drifts out while the new one slides in (styles.css "Premium motion").
-  if (anim && !swipeNav && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  // The sky panel and the + change inside the transition too, so the panel folds into the slim strip
+  // (and back) and the + grows in or shrinks away, instead of snapping before the page moves.
+  if (anim && !swipeNav && document.startViewTransition && !reducedMotion()) {
     document.documentElement.dataset.nav = anim;
-    const t = document.startViewTransition(() => { renderNav(); renderView('slid'); moveInk(); });
+    const t = document.startViewTransition(() => { chrome(); renderNav(); renderView('slid'); moveInk(); });
     t.finished.finally(() => { if (lastRoute === r) delete document.documentElement.dataset.nav; });
     return;
   }
+  chrome();
   renderNav();
   renderView(anim);
   moveInk();
@@ -4858,8 +5047,24 @@ function render() {
    Sheets (modal dialogs)
    ========================================================= */
 let sheetTimer = null;
+// A pop-up opened from another one (a day's list -> an event, Add -> a form) swaps its contents in
+// place: the new page slides across and the panel eases to its new height. Back slides the other way.
+let sheetBack = false;
 function openSheet(html) {
+  const sh = $('#sheet');
+  const swap = !sh.hidden && !sh.classList.contains('closing');
+  const back = sheetBack; sheetBack = false;
   clearTimeout(sheetTimer);
+  if (swap) {
+    morphSheet(() => {
+      delete sh.dataset.kind; delete sh.dataset.back;
+      sh.innerHTML = html; sh.scrollTop = 0;
+      morphDir = back ? -1 : 1;
+    });
+    const first = sh.querySelector('input, textarea');
+    if (first && !$('#sheet [data-nofocus]')) setTimeout(() => first.focus({ preventScroll: true }), 340);
+    return;
+  }
   $('#sheet').classList.remove('closing');
   $('#sheet-backdrop').classList.remove('closing');
   delete $('#sheet').dataset.kind;
@@ -4871,6 +5076,29 @@ function openSheet(html) {
   const first = $('#sheet').querySelector('input, textarea');
   if (first && !$('#sheet [data-nofocus]')) setTimeout(() => first.focus(), 50);
 }
+// Runs a change to the open pop-up and animates it: the panel's height eases from the old size to
+// the new one (fields that appear or disappear, a swapped page), and a swapped page slides in.
+let morphing = false, morphDir = 0;
+function morphSheet(change) {
+  const sh = $('#sheet');
+  if (morphing || sh.hidden || sh.classList.contains('closing') || reducedMotion() || !sh.animate) return change();
+  morphing = true; morphDir = 0;
+  const h0 = sh.getBoundingClientRect().height;
+  try { change(); } finally { morphing = false; }
+  if (sh.hidden || sh.classList.contains('closing')) return;
+  const h1 = sh.getBoundingClientRect().height;
+  if (morphDir) {
+    [...sh.children].forEach((el, i) => el.animate([{ opacity: 0, transform: `translateX(${morphDir * 28}px)` }, { opacity: 1, transform: 'none' }],
+      { duration: 380, easing: GLIDE, delay: Math.min(i, 6) * 18, fill: 'backwards' }));
+  }
+  if (Math.abs(h1 - h0) < 2) return;
+  sh.getAnimations().filter((a) => a.id === 'sheet-h').forEach((a) => a.cancel());
+  sh.style.overflow = 'hidden';
+  const a = sh.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 360, easing: GLIDE });
+  a.id = 'sheet-h';
+  a.onfinish = a.oncancel = () => { if (!sh.getAnimations().some((x) => x.id === 'sheet-h' && x !== a)) sh.style.overflow = ''; };
+}
+
 // Plays the closing animation, then hides the sheet.
 function closeSheet() {
   if ($('#sheet').hidden) return;
@@ -4889,8 +5117,8 @@ function closeSheet() {
 }
 
 // The pop-up grows from the spot that was tapped, and the page behind sinks back around the middle of the screen.
-let lastTap = null;
-document.addEventListener('pointerdown', (e) => { lastTap = [e.clientX, e.clientY]; }, true);
+let lastTap = null, lastTapAt = 0;
+document.addEventListener('pointerdown', (e) => { lastTap = [e.clientX, e.clientY]; lastTapAt = performance.now(); }, true);
 function sheetFrom() {
   const sh = $('#sheet');
   sh.style.removeProperty('--drag');
@@ -5033,13 +5261,20 @@ function daySheetHtml(iso) {
 
 // An event opened from a day pop-up returns to that day (showing the change) instead of closing.
 function closeOrBack(day = $('#sheet').dataset.back) {
-  if (day) openDaySheet(day); else closeSheet();
+  if (day) { sheetBack = true; openDaySheet(day); } else closeSheet();
 }
 
 // Ticked from the day pop-up: redraw it so the tick shows there too.
 function redrawDaySheet() {
   const sheet = $('#sheet');
-  if (!sheet.hidden && sheet.dataset.kind === 'day') sheet.innerHTML = daySheetHtml(sheet.dataset.d);
+  if (!sheet.hidden && sheet.dataset.kind === 'day') {
+    const before = snapRows(sheet);
+    sheet.innerHTML = daySheetHtml(sheet.dataset.d);
+    if (before) holdToggles(sheet, before);
+    playBurst();
+    if (before) glideRows(sheet, before);
+    return;
+  }
   playBurst();
 }
 
@@ -5137,11 +5372,12 @@ const actions = {
 
   'cal-move': (el) => {
     const d = Number(el.dataset.d);
+    calDir = d;
     calCursor = monthly()
       ? new Date(calCursor.getFullYear(), calCursor.getMonth() + d, 1)
       : addDays(calCursor, d * (calView() === 'week' ? weekSpan() : 7));
   },
-  'cal-today': () => { calCursor = new Date(); },
+  'cal-today': () => { const t = new Date(); calDir = Math.sign(isoDay(t).localeCompare(isoDay(calCursor))); calCursor = t; },
   'cat-span': (el) => { catSpan = el.dataset.v; },
   'guide-hide': () => { state.settings.guideDone = true; save(); },
   'cal-view': (el) => { state.settings.calPick = el.dataset.v; save(); setFab(currentRoute()); },
@@ -5239,7 +5475,7 @@ const actions = {
   'plan-copy': (el) => copyPlanMonths(el.dataset.m),
   'add-plan': (el) => openPlanSheet(null, el.dataset.d || isoDay(new Date())),
   'edit-plan': (el) => openPlanSheet(state.itinerary.find((a) => a.id === el.dataset.id)),
-  'plan-back': (el) => { planDraft = null; if (el.dataset.d) openPlanDay(el.dataset.d); else closeSheet(); },
+  'plan-back': (el) => { planDraft = null; if (el.dataset.d) { sheetBack = true; openPlanDay(el.dataset.d); } else closeSheet(); },
   'del-photo': (el) => {
     planDraft.photos = planDraft.photos.filter((id) => id !== el.dataset.photoId);
     planDraft.fresh.delete(el.dataset.photoId);
@@ -6000,10 +6236,13 @@ document.addEventListener('click', (e) => {
   const name = el?.dataset.action;
   const fn = actions[name];
   if (!fn) { if (closeReact) renderView(); return; }
-  fn(el, e);
+  // A tap inside a pop-up that shows or hides fields lets the panel ease to its new height.
+  if (el.closest('#sheet')) morphSheet(() => fn(el, e)); else fn(el, e);
   save();
   if (closeReact && NO_RERENDER.has(name)) renderView();
-  if (!NO_RERENDER.has(name)) renderView(['cal-move', 'cal-today', 'cal-view', 'cal-chores', 'cal-who'].includes(name) ? 'cal' : undefined);
+  // A pop-up that is closing redraws the page as it goes (sheetObserver), so a deleted or saved
+  // row glides into place where you can see it rather than behind the panel.
+  if (!NO_RERENDER.has(name) && !$('#sheet').classList.contains('closing')) renderView(['cal-move', 'cal-today', 'cal-view', 'cal-chores', 'cal-who'].includes(name) ? 'cal' : undefined);
 });
 
 // Money categories open and close smoothly: the rows below slide instead of jumping.
@@ -6027,6 +6266,35 @@ document.addEventListener('click', (e) => {
     body.style.overflow = '';
     if (!opening) { det.open = false; det.classList.remove('closing'); }
   };
+});
+
+// Every other fold-out (Settings connections, a bucket item's Kind and Edit, past plans) opens and
+// closes the same smooth way: the box eases between its folded and open heights.
+document.addEventListener('click', (e) => {
+  const sum = e.target.closest?.('details > summary');
+  if (!sum || sum.parentElement.matches('.cat-group') || reducedMotion() || e.defaultPrevented) return;
+  if (e.target.closest('summary a, summary button, summary input')) return;
+  const det = sum.parentElement;
+  if (!det.animate) return;
+  e.preventDefault();
+  const running = det.getAnimations().find((a) => a.id === 'fold');
+  const from = det.getBoundingClientRect().height;
+  running?.cancel();
+  const opening = !det.open || det.classList.contains('folding');
+  det.classList.toggle('folding', !opening);
+  det.open = true;
+  const full = det.getBoundingClientRect().height;
+  det.open = false;
+  const shut = det.getBoundingClientRect().height;
+  det.open = true;
+  det.style.overflow = 'hidden';
+  const anim = det.animate([{ height: `${from}px` }, { height: `${opening ? full : shut}px` }], { duration: opening ? 320 : 240, easing: GLIDE });
+  anim.id = 'fold';
+  anim.onfinish = () => {
+    det.style.overflow = '';
+    if (!opening) { det.open = false; det.classList.remove('folding'); }
+  };
+  if (opening) [...det.children].filter((c) => c !== sum).forEach((c) => c.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: GLIDE, delay: 60, fill: 'backwards' }));
 });
 
 $('#sheet-backdrop').addEventListener('click', closeSheet);
@@ -6168,8 +6436,7 @@ window.addEventListener('online', () => house.retry());
 
 window.addEventListener('hashchange', () => {
   closeSheet();
-  window.scrollTo(0, 0);
-  render();
+  render(); // the new page starts at the top (renderView), after the old one has drifted away from where you were
 });
 
 let lastMinute = new Date().getMinutes();
