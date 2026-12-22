@@ -2359,3 +2359,39 @@ img.photo-in { animation: photo-in .45s ease-out both; }
   img.photo-in, .photo-view .close, .sheet-backdrop:not([hidden]), .sheet-backdrop.closing { animation: none !important; }
   .switch, .switch::after, .check, .tc-check, .fab, .sheet { transition: none !important; }
 }
+
+/* ---------- 5 little features, Dec 2026 ---------- */
+/* Countdown pill: the next important event in days. Long titles trim rather than widen the row. */
+@media (max-width: 600px) { .glances .glance.countdown { flex: 1 1 100%; grid-column: 1 / -1; } }
+.glances .glance.countdown { max-width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.glances .glance.countdown > span:last-child { min-width: 0; }
+.glances .glance.countdown small { overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: 500; }
+.glances .glance.countdown b { color: var(--danger); }
+
+/* On this day: a bucket list memory with its picture. */
+.memory-strip { padding: 8px 8px 8px 8px; gap: 8px; }
+.memory-open { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.memory-open > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.memory-open b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.memory-open small:first-child { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-ink); font-weight: 500; font-size: 13px; }
+.memory-open small:first-child .ico { font-size: 14px; }
+.memory-pic { width: 56px; height: 56px; flex: none; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: var(--muted-surface, rgba(0,0,0,.05)); }
+.memory-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.memory-pic .bk-emoji { margin: 0; }
+
+/* Send the shopping list */
+.shop-send { display: inline-flex; align-items: center; gap: 6px; margin: 14px auto 0; padding: 6px 4px; font-weight: 500; }
+.shop-card .shop-send { display: flex; text-decoration: none; color: var(--accent-ink); }
+
+/* Pick one for us */
+.bk-roll .ico { font-size: 19px; }
+.pick-card { display: flex; align-items: center; gap: 14px; padding: 18px 16px; margin: 4px 0 16px; border-radius: 16px; background: var(--muted-surface, rgba(0,0,0,.05)); border: 1px solid var(--card-border); min-height: 84px; }
+.pick-card > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pick-card b { font-size: 17px; font-weight: 600; line-height: 1.3; }
+.pick-card small { color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
+.pick-card .bk-emoji { width: 48px; height: 48px; font-size: 22px; border-radius: 14px; flex: none; display: grid; place-items: center; margin: 0; }
+.pick-card.rolling { opacity: .75; }
+.pick-card.rolling b { filter: blur(.4px); }
+.pick-card.landed { animation: pick-land .45s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes pick-land { 0% { transform: scale(.96); } 60% { transform: scale(1.02); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pick-card.landed { animation: none; } }

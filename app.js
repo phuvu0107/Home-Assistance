@@ -1457,7 +1457,21 @@ function glanceRow() {
   // Someone in more than one household sees which one this is; tapping it goes to switching.
   const where = houseHomes.length > 1 && houseHome
     ? `<a class="glance" href="#/settings"><span class="ibox c-purple-ico">${icon('home')}</span><span><b>${esc(homeName(houseHome))}</b><small>household · switch</small></span></a>` : '';
-  return `<div class="glances">${where}${people.join('')}${kitchen}${shop}</div>`;
+  return `<div class="glances">${where}${countdownPill()}${people.join('')}${kitchen}${shop}</div>`;
+}
+
+// The next important event, counted down in days: "12 days to Flight to Tokyo". Today's is already
+// in the Today card, so it starts from tomorrow and looks up to half a year ahead.
+const COUNTDOWN_DAYS = 180;
+function countdownPill() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const e = state.events.filter((x) => x.important && x.date > isoDay(today)).sort(byStart)[0];
+  if (!e) return '';
+  const n = Math.round((new Date(`${e.date}T00:00`) - today) / 864e5);
+  if (n > COUNTDOWN_DAYS) return '';
+  const what = n === 1 ? 'Tomorrow' : `${n} days`;
+  return `<button class="glance countdown" data-action="edit-event" data-id="${e.id}" aria-label="${what} to ${esc(e.title)}">
+    <span class="ibox c-red-ico">${icon('clock')}</span><span><b>${n}</b><small>${n === 1 ? 'day' : 'days'} to ${esc(e.title)}</small></span></button>`;
 }
 
 // Who's ahead this week, as one line for the Today card.
@@ -1508,7 +1522,7 @@ views.home = () => {
   const tasks = tasksToday().sort((a, b) => isDone(a) - isDone(b) || order.indexOf(a.who) - order.indexOf(b.who));
   const lead = leadLine();
   const next = state.events.filter((e) => e.date > today).sort(byStart).slice(0, 4);
-  return `${houseFullBanner()}${joinNotice()}${thanksInbox()}${bucketInbox()}${collageInbox()}${guideCard()}${glanceRow()}${notesBoard()}
+  return `${houseFullBanner()}${joinNotice()}${thanksInbox()}${bucketInbox()}${collageInbox()}${memoryStrip()}${guideCard()}${glanceRow()}${notesBoard()}
   <div class="grid-home">
     <div class="card a-today">
       <div class="card-head">${icon('checkSquare')}<h2>Today</h2>${lead ? `<a class="link" href="#/tasks">${lead} ${icon('arrowRight')}</a>` : ''}</div>
@@ -2374,6 +2388,33 @@ function bucketInbox() {
     <span><b>${esc(head)}</b><small>Bucket list${list.length === 1 ? ` · +${loveOf(b)} love points${b.doneBy === 'both' ? ' together' : ''}` : ''} · Tap to see</small></span>${icon('chevron', 'chev')}</button></div>`;
 }
 
+// On this day: something ticked off the bucket list on today's date in an earlier year (or, failing
+// that, an earlier month) comes back on Home for the day, with its picture. Hide puts it away until tomorrow.
+const MEMORY_SEEN = 'home-dashboard.memory-seen.v1';
+function onThisDay(now = new Date()) {
+  const today = isoDay(now);
+  const back = (b) => { const d = new Date(b.doneAt); return { b, years: now.getFullYear() - d.getFullYear(), months: (now.getFullYear() - d.getFullYear()) * 12 + now.getMonth() - d.getMonth(), d }; };
+  const all = bucketDone().map(back).filter((x) => isoDay(x.d) < today && x.d.getDate() === now.getDate());
+  const pick = all.filter((x) => x.d.getMonth() === now.getMonth()).sort((a, z) => a.years - z.years || !bkPhotos(a.b).length - !bkPhotos(z.b).length)[0]
+    || all.sort((a, z) => !bkPhotos(a.b).length - !bkPhotos(z.b).length || a.months - z.months)[0];
+  if (!pick) return null;
+  const sameMonth = pick.d.getMonth() === now.getMonth();
+  const n = sameMonth ? pick.years : pick.months;
+  const unit = sameMonth ? 'year' : 'month';
+  return { b: pick.b, when: n === 1 ? `A ${unit} ago today` : `${n} ${unit}s ago today` };
+}
+function memoryStrip() {
+  if (readLocal(MEMORY_SEEN) === isoDay(new Date())) return '';
+  const m = onThisDay();
+  if (!m) return '';
+  const pic = bkPhotos(m.b)[0];
+  const lead = pic ? `<span class="memory-pic">${photoImg(pic, 'pl-photo')}</span>` : `<span class="memory-pic">${kindIcon(m.b)}</span>`;
+  const open = pic ? `data-action="view-photo" data-photo-id="${esc(pic)}"` : `data-action="edit-bucket" data-id="${m.b.id}"`;
+  return `<div class="inbox memory"><div class="inbox-strip memory-strip">
+    <button class="memory-open" ${open}>${lead}<span><small>${icon('clock')} ${m.when}</small><b>${esc(m.b.text)}</b><small>${esc(wentLine(m.b))}</small></span></button>
+    <button class="btn-round sm" data-action="memory-hide" aria-label="Hide until tomorrow">${icon('x')}</button></div></div>`;
+}
+
 // Done: a year of days as little squares, shaded by how many things were ticked off that day.
 // Weeks run left to right with the newest on the right; tap a square to see that day's items.
 const HEAT_WEEKS = 53;
@@ -2427,7 +2468,8 @@ views.bucket = () => {
   return `<div class="section-title">Bucket list<span class="spacer"></span><span class="hint">${open.length} to do · ${done.length} done</span></div>
   <div class="bk-page">
     <div class="card">
-      <div class="card-head">${icon('sparkles')}<h2>To do</h2>${toEarn ? `<span class="hint">${heartIco()}${toEarn} to earn</span>` : ''}</div>
+      <div class="card-head">${icon('sparkles')}<h2>To do</h2>${toEarn ? `<span class="hint">${heartIco()}${toEarn} to earn</span>` : ''}
+        ${open.length > 1 ? `<span class="spacer"></span><button class="btn-round sm bk-roll" data-action="bucket-pick" aria-label="Pick one for us" title="Pick one for us">${icon('dice')}</button>` : ''}</div>
       ${groups.map(([e, l, list]) => `<h3 class="bk-group">${l}</h3><div class="task-list">${list.map(bucketRow).join('')}</div>`).join('')
         || '<p class="empty-line">Nothing on the list yet. Add a trip, a dinner or a place you want to go together.</p>'}
       <button class="add-task" data-action="add-bucket">${icon('plus')} Add to the list</button>
@@ -2441,6 +2483,34 @@ views.bucket = () => {
     ${collageCard()}
   </div>`;
 };
+
+// Can't decide? The dice picks something still to do, flicking through a few first like a roll.
+let lastPick = '';
+function pickBucket() {
+  const open = bucketOpen();
+  if (!open.length) return;
+  const pool = open.length > 1 ? open.filter((b) => b.id !== lastPick) : open;
+  const b = pool[Math.floor(Math.random() * pool.length)];
+  lastPick = b.id;
+  const card = (x) => `${kindIcon(x)}<span><b>${esc(x.text)}</b><small>${kindOf(x)[1]} · ${heartIco()}${loveOf(x)} love points</small></span>`;
+  openSheet(`${sheetHead('How about this one?', 'dice')}
+    <div class="pick-card" id="bk-pick">${card(b)}</div>
+    <div class="sheet-actions">
+      <button class="btn ghost" data-action="bucket-pick">${icon('dice')} Roll again</button><span class="spacer"></span>
+      <button class="btn" data-action="bucket-plan" data-id="${b.id}">${icon('calendar')} Plan it</button>
+    </div>`);
+  const box = $('#bk-pick');
+  if (reducedMotion() || open.length < 2) return;
+  box.classList.add('rolling');
+  const flicks = Array.from({ length: 7 }, (_, i) => open[(open.indexOf(b) + i + 1) % open.length]);
+  flicks.forEach((x, i) => setTimeout(() => { if (box.isConnected) box.innerHTML = card(x); }, 55 * i + 40 * i * i / 6));
+  setTimeout(() => { if (!box.isConnected) return; box.innerHTML = card(b); box.classList.remove('rolling'); box.classList.add('landed'); const ic = box.querySelector('.bk-emoji'); if (ic) burstOn(ic); }, 55 * 7 + 40 * 49 / 6);
+}
+// Plan it: a new event for the picked item, with its name filled in.
+function planBucket(b) {
+  openEventSheet(null, isoDay(addDays(new Date(), 1)));
+  const t = $('#ev-title'); if (t) t.value = b.text;
+}
 
 /* ---------- Month collages ---------- */
 // Each month's check-in pictures as one square-tiled picture to keep or share. It is drawn when
@@ -4225,8 +4295,25 @@ function shoppingCard() {
     ${chips}
     <div class="shop-new"><input class="input" id="shop-new" data-draft="shop" maxlength="${SHOP_MAX}" value="${esc(social.drafts.shop || '')}" placeholder="${open ? `Add to ${esc(open.name)}` : 'Add something to buy'}" aria-label="Add something to buy" autocomplete="off">
       <button class="btn" data-action="add-shop" aria-label="Add to the shopping list">${icon('plus')}</button></div>
-    ${body}</div>`;
+    ${body}${list.length ? `<button class="link-btn shop-send" data-action="share-shop">${icon('share')} Send the list</button>` : ''}</div>`;
 }
+// The list as plain text for whoever is at the store: a phone's share sheet (Messages, WhatsApp, Notes),
+// or copied where there is none. With a box open, just that box.
+function shoppingText() {
+  const groups = shopGroups(state.shopping || [], shopBoxes()).filter((g) => g.items.length && (!shopBox || g.box?.id === shopBox));
+  const lines = groups.map((g) => `${g.box ? `${g.box.name}\n` : ''}${g.items.map((x) => `• ${x.name}`).join('\n')}`);
+  return lines.join('\n\n');
+}
+async function shareShopping() {
+  const text = shoppingText();
+  if (!text) return;
+  const title = shopBox ? shopBoxes().find((b) => b.id === shopBox)?.name || 'Shopping list' : 'Shopping list';
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ title, text: `${title}\n${text}` }); return; } catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(`${title}\n${text}`); toast('Shopping list copied'); } catch { toast("Couldn't copy the list"); }
+}
+
 // Tapping a shopping list item opens it to fix the name, move it to another box or take it off the list.
 function openShopSheet(x) {
   const boxes = shopBoxes();
@@ -5225,12 +5312,38 @@ function openEventSheet(ev, date, time = '') {
     ${impRow(e.important)}
     ${noteField(e)}
     ${ev && e.date <= isoDay(new Date()) ? `<button class="btn ${eventDone(e) ? 'ghost' : 'done-btn'} wide" data-action="toggle-event" data-id="${e.id}" data-close="1">${icon('check')} ${eventDone(e) ? 'Mark not done' : 'Mark done'}</button>` : ''}
+    ${ev ? `<button class="btn ghost wide" data-action="ics-event" data-id="${e.id}">${icon('download')} Add to my phone calendar</button>` : ''}
     ${ev && seriesOf(e).length > 1 ? `<button class="btn ghost wide" data-action="del-series" data-id="${e.id}">${icon('trash')} Delete all ${seriesOf(e).length} days</button>` : ''}
     <div class="sheet-actions">
       ${ev ? `<button class="btn danger" data-action="del-event" data-id="${e.id}">${icon('trash')} Delete</button><span class="spacer"></span>` : ''}
       <button class="btn ghost" data-action="close-sheet">Cancel</button>
       <button class="btn" data-action="save-event" data-id="${e.id}">${ev ? 'Save' : 'Add event'}</button>
     </div>`);
+}
+
+// One event as a calendar file, so it can go into the phone's own calendar app (and its alerts).
+// Times are local "floating" times, the way the app keeps them. The hidden note stays out.
+const icsText = (v) => String(v).replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+function eventIcs(e) {
+  const day = (iso) => iso.replace(/-/g, '');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  let when;
+  if (!e.time) when = [`DTSTART;VALUE=DATE:${day(e.date)}`, `DTEND;VALUE=DATE:${day(isoDay(addDays(new Date(`${e.date}T12:00`), 1)))}`];
+  else {
+    const start = new Date(`${e.date}T${e.time}`);
+    let end = e.end ? new Date(`${e.date}T${e.end}`) : new Date(start.getTime() + 36e5);
+    if (end <= start) end = addDays(end, 1); // ends after midnight
+    const local = (d) => `${day(isoDay(d))}T${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}00`;
+    when = [`DTSTART:${local(start)}`, `DTEND:${local(end)}`];
+  }
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hometide//Calendar//EN', 'BEGIN:VEVENT', `UID:${e.id}@hometide`, `DTSTAMP:${stamp}`,
+    ...when, `SUMMARY:${icsText(e.title)}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+}
+function downloadIcs(e) {
+  const url = URL.createObjectURL(new Blob([eventIcs(e)], { type: 'text/calendar' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: `${(e.title || 'event').replace(/[^\w\- ]+/g, '').trim() || 'event'}.ics` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
 // A repeating event is saved as one event per day, linked by a shared series id. Each day can
@@ -5344,6 +5457,11 @@ function pickedSchedule() {
    ========================================================= */
 const actions = {
   'close-sheet': closeSheet,
+  'ics-event': (el) => { const ev = state.events.find((x) => x.id === el.dataset.id); if (ev) downloadIcs(ev); },
+  'share-shop': () => shareShopping(),
+  'memory-hide': () => writeLocal(MEMORY_SEEN, isoDay(new Date())),
+  'bucket-pick': () => pickBucket(),
+  'bucket-plan': (el) => { const b = state.bucket.find((x) => x.id === el.dataset.id); if (b) planBucket(b); },
   'add-menu': openAddMenu,
   'pick-who': (el) => {
     el.parentElement.querySelectorAll('.who-opt').forEach((b) => b.classList.toggle('on', b === el));
@@ -6222,7 +6340,7 @@ const actions = {
 // Actions that only open or edit a sheet don't need the page behind it re-rendered.
 Object.assign(actions, socialActions);
 // Feed redraws itself when its data changes, so its buttons don't redraw the page here.
-const NO_RERENDER = new Set([...Object.keys(socialActions), 'open-collage', 'plan-export', 'plan-copy', 'collage-zoom', 'collage-save', 'collage-share', 'collage-post', 'open-plan-day', 'add-plan', 'edit-plan', 'plan-back', 'del-photo', 'bk-del-pic', 'bk-retake', 'bk-done-now', 'view-photo', 'view-receipt', 'del-receipt', 'save-plan', 'del-plan', 'setup-add-row', 'open-join', 'acct-delete', 'acct-use-pass', 'acct-use-account', 'acct-move', 'add-member', 'edit-member', 'pick-member-color', 'open-bucket-news', 'bk-heat-day', 'add-bucket', 'edit-bucket', 'thank', 'pick-to', 'thanks-line', 'view-thanks', 'add-note', 'edit-note', 'pick-color', 'add-menu', 'pick-who', 'pick-seg', 'pick-repeat', 'pick-chore-repeat', 'pick-weekday', 'toggle-important', 'peek-note', 'reveal-note', 'open-day', 'add-event', 'add-event-at', 'edit-event', 'add-task', 'edit-task', 'place-search', 'add-expense', 'edit-expense', 'piggy-report', 'print-report', 'add-box', 'open-box', 'edit-box', 'add-box-expense', 'add-fridge', 'edit-fridge', 'edit-shop', 'rc-tick', 'alerts-copy', 'alerts-test']);
+const NO_RERENDER = new Set([...Object.keys(socialActions), 'ics-event', 'share-shop', 'bucket-pick', 'bucket-plan', 'open-collage', 'plan-export', 'plan-copy', 'collage-zoom', 'collage-save', 'collage-share', 'collage-post', 'open-plan-day', 'add-plan', 'edit-plan', 'plan-back', 'del-photo', 'bk-del-pic', 'bk-retake', 'bk-done-now', 'view-photo', 'view-receipt', 'del-receipt', 'save-plan', 'del-plan', 'setup-add-row', 'open-join', 'acct-delete', 'acct-use-pass', 'acct-use-account', 'acct-move', 'add-member', 'edit-member', 'pick-member-color', 'open-bucket-news', 'bk-heat-day', 'add-bucket', 'edit-bucket', 'thank', 'pick-to', 'thanks-line', 'view-thanks', 'add-note', 'edit-note', 'pick-color', 'add-menu', 'pick-who', 'pick-seg', 'pick-repeat', 'pick-chore-repeat', 'pick-weekday', 'toggle-important', 'peek-note', 'reveal-note', 'open-day', 'add-event', 'add-event-at', 'edit-event', 'add-task', 'edit-task', 'place-search', 'add-expense', 'edit-expense', 'piggy-report', 'print-report', 'add-box', 'open-box', 'edit-box', 'add-box-expense', 'add-fridge', 'edit-fridge', 'edit-shop', 'rc-tick', 'alerts-copy', 'alerts-test']);
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
