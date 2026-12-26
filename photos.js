@@ -171,8 +171,8 @@ export async function drawCollage(tiles, { head, love = 0, colors, size = 1080 }
   // Rounded corners on the picture itself: outside them stays see-through, so it's saved as a PNG.
   box(0, 0, size, h, 28); g.clip();
   g.fillStyle = colors.frame || '#FCFBF8'; g.fillRect(0, 0, size, h);
-  g.fillStyle = colors.ink; g.font = font(500, 58); g.textBaseline = 'middle'; g.textAlign = 'center';
-  g.fillText(head, size / 2, pad + gridH + band / 2 + 4);
+  g.fillStyle = colors.ink; g.font = font(500, 58); g.textBaseline = 'middle';
+  g.fillText(head, pad + 6, pad + gridH + band / 2 + 4);
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
 
   // The love points in the middle.
