@@ -157,19 +157,23 @@ export function collagePick(items, max = COLLAGE_MAX) {
 // goes in the middle, and `colors` come from the page so the picture matches the palette.
 export async function drawCollage(tiles, { head, love = 0, colors, size = 1080 }) {
   const { cols, rows, mid } = collageGrid(tiles.length);
-  const pad = 18; const gap = 8; const band = 108;
+  // Framed like an instant photo: an even border on the top and sides, a deep one at the bottom
+  // with the title written in it.
+  const pad = 44; const gap = 8; const band = 210;
   const cell = Math.floor((size - pad * 2 - gap * (cols - 1)) / cols);
-  const h = band + rows * cell + (rows - 1) * gap + pad;
+  const gridH = rows * cell + (rows - 1) * gap;
+  const h = pad + gridH + band;
   const c = Object.assign(document.createElement('canvas'), { width: size, height: h });
   const g = c.getContext('2d');
   const font = (w, px) => `${w} ${px}px Archivo, "Segoe UI", system-ui, sans-serif`;
-  const at = (col, row) => [pad + col * (cell + gap), band + row * (cell + gap)];
-  const box = (x, y, w, hh, r = 14) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, hh, r) : g.rect(x, y, w, hh); };
+  const at = (col, row) => [pad + col * (cell + gap), pad + row * (cell + gap)];
+  const box = (x, y, w, hh, r = 8) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, hh, r) : g.rect(x, y, w, hh); };
   // Rounded corners on the picture itself: outside them stays see-through, so it's saved as a PNG.
-  box(0, 0, size, h, 44); g.clip();
-  g.fillStyle = colors.bg; g.fillRect(0, 0, size, h);
-  g.fillStyle = colors.ink; g.font = font(600, 52); g.textBaseline = 'alphabetic';
-  g.fillText(head, pad + 4, 76);
+  box(0, 0, size, h, 28); g.clip();
+  g.fillStyle = colors.frame || '#FCFBF8'; g.fillRect(0, 0, size, h);
+  g.fillStyle = colors.ink; g.font = font(500, 58); g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.fillText(head, size / 2, pad + gridH + band / 2 + 4);
+  g.textBaseline = 'alphabetic'; g.textAlign = 'left';
 
   // The love points in the middle.
   {
