@@ -1522,7 +1522,7 @@ views.home = () => {
   const tasks = tasksToday().sort((a, b) => isDone(a) - isDone(b) || order.indexOf(a.who) - order.indexOf(b.who));
   const lead = leadLine();
   const next = state.events.filter((e) => e.date > today).sort(byStart).slice(0, 4);
-  return `${houseFullBanner()}${joinNotice()}${thanksInbox()}${bucketInbox()}${collageInbox()}${memoryStrip()}${guideCard()}${glanceRow()}${notesBoard()}
+  return `${houseFullBanner()}${joinNotice()}${monthReel()}${thanksInbox()}${bucketInbox()}${collageInbox()}${memoryStrip()}${guideCard()}${glanceRow()}${notesBoard()}
   <div class="grid-home">
     <div class="card a-today">
       <div class="card-head">${icon('checkSquare')}<h2>Today</h2>${lead ? `<a class="link" href="#/tasks">${lead} ${icon('arrowRight')}</a>` : ''}</div>
@@ -2383,6 +2383,18 @@ function bucketCard() {
     <div class="task-list">${open.slice(0, 4).map(bucketRow).join('')
       || `<p class="empty-line">${done ? 'All done. Time to dream up the next one.' : 'Add a trip, a dinner or a place you want to go together.'}</p>`}</div>
     <button class="add-task" data-action="add-bucket">${icon('plus')} Add to the list</button>
+  </div>`;
+}
+
+// Top of Home: this month's check-ins as one row of square pictures, newest first, that slides
+// sideways for the rest. Tapping one opens it, like on the Bucket list page.
+function monthReel() {
+  const now = new Date();
+  const list = bucketDone().filter((b) => { const d = new Date(b.doneAt); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
+  if (!list.length) return '';
+  return `<div class="card bk-reel-card">
+    <div class="card-head">${icon('camera')}<h2>What we did in ${now.toLocaleDateString([], { month: 'long' })}</h2><a class="link" href="#/bucket">${list.length} ${icon('arrowRight')}</a></div>
+    <div class="bk-reel">${list.map(bucketTile).join('')}</div>
   </div>`;
 }
 
