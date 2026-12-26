@@ -1660,6 +1660,7 @@ button.hm-cell { cursor: pointer; }
 .hm-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; font-size: 13px; color: var(--text-2); }
 .hm-pick { flex: 1 1 200px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .hm-pick b { color: var(--text); font-weight: 500; }
+.hm-add { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px dashed var(--card-border); border-radius: 999px; background: none; color: var(--accent-ink, var(--accent)); font: inherit; font-weight: 500; cursor: pointer; }
 .hm-item { padding: 4px 10px; border: 0; border-radius: 999px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
 .hm-key { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; font-size: 11px; color: var(--text-3); }
 .hm-key .hm-cell { --hm: 10px; }

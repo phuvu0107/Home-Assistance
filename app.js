@@ -2466,7 +2466,7 @@ function pickHeatDay(iso) {
   const list = bucketDone().filter((b) => isoDay(new Date(b.doneAt)) === iso);
   $('#hm-pick').innerHTML = `<b>${dayLabel(iso)}</b> · ${list.length
     ? list.map((b) => `<button class="hm-item" data-action="edit-bucket" data-id="${b.id}">${kindOf(b)[0]} ${esc(b.text)}${b.place ? ` <small>${icon('pin')} ${esc(b.place)}</small>` : ''}</button>`).join('')
-    : 'nothing ticked off'}`;
+    : 'nothing ticked off'}<button class="hm-add" data-action="bk-add-day" data-day="${iso}">${icon('plus')} Add what we did</button>`;
 }
 
 // The Bucket list page: everything still to do, kind by kind, then everything done.
@@ -2623,17 +2623,21 @@ async function postCollage() {
 
 // A done item opens on its check-in picture; changing it is folded away under Edit. The kind
 // grid is folded too once an item exists, showing just the kind it has.
-function openBucketSheet(b) {
+// With `day` (a past day picked on the heat map) it adds something already done that day: the
+// check-in is open and stays on, and the item is ticked off on that day.
+let bucketDay = '';
+function openBucketSheet(b, day = '') {
   bucketPics = [];
+  bucketDay = b ? '' : day;
   const kind = b?.kind || 'trip';
   const [ke, kl, kn] = BUCKET_KINDS[kind] || BUCKET_KINDS.do;
   const fields = `<div class="field"><label for="bk-text">What</label><input class="input" id="bk-text" maxlength="${BUCKET_MAX}" value="${esc(b?.text || '')}" placeholder="e.g. Cherry blossoms in Kyoto"${b ? ' data-nofocus' : ''}></div>
     <details class="field bk-kind-fold"${b ? '' : ' open'}><summary><label>Kind</label><span id="bk-kind-now">${ke} ${kl} · ❤️ ${kn}</span><span class="bk-change">Change</span></summary>
       <div class="seg bk-kind" id="bk-kind">${Object.entries(BUCKET_KINDS).map(([k, [e, l, n]]) => `<button class="${k === kind ? 'on' : ''}" data-action="pick-seg" data-v="${k}">${e} ${l}<small>❤️ ${n}</small></button>`).join('')}</div></details>
     ${!b && !me() ? `<div class="field"><label>From</label>${whoPicker(state.settings.lastWriter || members()[0].id, false)}</div>` : ''}
-    ${b ? '' : `<div class="setting-row imp-row"><div><b>Done it already</b><div class="hint">Tick it off now with a picture from the day.</div></div>
-      <button class="switch" id="bk-done-now" role="switch" aria-checked="false" data-action="bk-done-now"></button></div>
-      <div id="bk-done-box" hidden>${checkInFields()}</div>`}
+    ${b ? '' : `<div class="setting-row imp-row"${day ? ' hidden' : ''}><div><b>Done it already</b><div class="hint">Tick it off now with a picture from the day.</div></div>
+      <button class="switch" id="bk-done-now" role="switch" aria-checked="${!!day}" data-action="bk-done-now"${day ? ' disabled' : ''}></button></div>
+      <div id="bk-done-box"${day ? '' : ' hidden'}>${checkInFields()}</div>`}
     ${b ? `<p class="hint">Added by ${esc(userOf(b.by)?.name || 'someone')} ${ago(b.at)}${b.doneAt ? ` · done ${dayLabel(isoDay(new Date(b.doneAt)))}, ${wentLine(b).toLowerCase()}` : ''}</p>` : ''}
     <div class="sheet-actions">
       ${b ? `<button class="btn danger" data-action="del-bucket" data-id="${b.id}">${icon('trash')} Remove</button><span class="spacer"></span>` : ''}
@@ -2648,8 +2652,9 @@ function openBucketSheet(b) {
       ${whereField(b.place, true)}
       <details class="bk-adjust"><summary>Edit or remove${icon('chevron', 'chev')}</summary>${fields}</details>`);
     fillPhotos($('#sheet'));
-  } else openSheet(`${sheetHead(b ? 'Bucket list' : 'Add to the bucket list', 'sparkles')}${fields}`);
+  } else openSheet(`${sheetHead(b ? 'Bucket list' : day ? `What we did ${dayLabel(day)}` : 'Add to the bucket list', 'sparkles')}${fields}`);
   $('#sheet').dataset.kind = 'bucket-edit';
+  if (day) redrawBucketPics();
 }
 
 // Ticking off is a check-in: it needs at least one picture of the two of you doing it, and asks
@@ -2686,15 +2691,20 @@ function checkInBucket(b) {
   const from = me() || (userOf(doneBy) ? doneBy : '');
   const share = $('#bk-share')?.getAttribute('aria-checked') === 'true';
   const ids = bucketPics.map((p) => p.id);
+  // A day picked on the heat map: ticked off at midday that day, so it lands on the right square.
+  const past = bucketDay && bucketDay < isoDay(new Date());
+  const doneAt = past ? new Date(`${bucketDay}T12:00:00`).getTime() : Date.now();
+  bucketDay = '';
   const place = cleanPlace($('#bk-where')?.value);
-  Object.assign(b, { doneAt: Date.now(), doneBy, photo: ids[0], ...(place && { place }), ...(ids.length > 1 && { photos: ids }), ...(from && { from }) });
+  Object.assign(b, { doneAt, doneBy, photo: ids[0], ...(place && { place }), ...(ids.length > 1 && { photos: ids }), ...(from && { from }) });
   bucketPics.forEach((p) => photos.add(p.id, p.data));
   if (share) shareBucket(b, bucketPics.map((p) => p.data));
   bucketPics = [];
   burst(`[data-action="tick-bucket"][data-id="${b.id}"]`);
   toast(`Ticked off ${b.text} · +${loveOf(b)} love points ❤️`);
   // Same people as the Home notice: everyone but the one who ticked it off.
-  if (from) phoneAlert(alertRecipients(members(), from), bucketAlert(userOf(from).name, loveOf(b)));
+  // A day long gone is a memory filled in, not news: no phone alert (the Home notice only shows for three days anyway).
+  if (from && !past) phoneAlert(alertRecipients(members(), from), bucketAlert(userOf(from).name, loveOf(b)));
 }
 // The check-in part (pictures, who went, share), shared by the tick sheet and the add sheet's
 // "Done it already". Who went has its own picker id so it doesn't clash with the add sheet's From.
@@ -2734,6 +2744,7 @@ function pickBucketPics(done, replace = false) {
   input.click();
 }
 function openBucketTick(b) {
+  bucketDay = '';
   const [e, label] = kindOf(b);
   openSheet(`<h3 class="bk-quick-head"><span><b>${esc(b.text)}</b><small>${e} ${label} · +${loveOf(b)} love points</small></span>
       <button class="bk-redo" data-action="bk-retake" data-id="${b.id}">Retake</button>
@@ -5787,6 +5798,7 @@ const actions = {
   'collage-post': () => collage?.data && postCollage(),
   'add-bucket': () => openBucketSheet(null),
   'bk-heat-day': (el) => pickHeatDay(el.dataset.day),
+  'bk-add-day': (el) => openBucketSheet(null, el.dataset.day),
   'edit-bucket': (el) => { const b = state.bucket.find((x) => x.id === el.dataset.id); if (b) openBucketSheet(b); },
   'save-bucket': (el) => {
     const text = $('#bk-text').value.trim().replace(/\s+/g, ' ').slice(0, BUCKET_MAX);
@@ -6359,7 +6371,7 @@ const actions = {
 // Actions that only open or edit a sheet don't need the page behind it re-rendered.
 Object.assign(actions, socialActions);
 // Feed redraws itself when its data changes, so its buttons don't redraw the page here.
-const NO_RERENDER = new Set([...Object.keys(socialActions), 'ics-event', 'share-shop', 'bucket-pick', 'bucket-plan', 'open-collage', 'plan-export', 'plan-copy', 'collage-zoom', 'collage-save', 'collage-share', 'collage-post', 'open-plan-day', 'add-plan', 'edit-plan', 'plan-back', 'del-photo', 'bk-del-pic', 'bk-retake', 'bk-done-now', 'view-photo', 'view-receipt', 'del-receipt', 'save-plan', 'del-plan', 'setup-add-row', 'open-join', 'acct-delete', 'acct-use-pass', 'acct-use-account', 'acct-move', 'add-member', 'edit-member', 'pick-member-color', 'open-bucket-news', 'bk-heat-day', 'add-bucket', 'edit-bucket', 'thank', 'pick-to', 'thanks-line', 'view-thanks', 'add-note', 'edit-note', 'pick-color', 'add-menu', 'pick-who', 'pick-seg', 'pick-repeat', 'pick-chore-repeat', 'pick-weekday', 'toggle-important', 'peek-note', 'reveal-note', 'open-day', 'add-event', 'add-event-at', 'edit-event', 'add-task', 'edit-task', 'place-search', 'add-expense', 'edit-expense', 'piggy-report', 'print-report', 'add-box', 'open-box', 'edit-box', 'add-box-expense', 'add-fridge', 'edit-fridge', 'edit-shop', 'rc-tick', 'alerts-copy', 'alerts-test']);
+const NO_RERENDER = new Set([...Object.keys(socialActions), 'ics-event', 'share-shop', 'bucket-pick', 'bucket-plan', 'open-collage', 'plan-export', 'plan-copy', 'collage-zoom', 'collage-save', 'collage-share', 'collage-post', 'open-plan-day', 'add-plan', 'edit-plan', 'plan-back', 'del-photo', 'bk-del-pic', 'bk-retake', 'bk-done-now', 'view-photo', 'view-receipt', 'del-receipt', 'save-plan', 'del-plan', 'setup-add-row', 'open-join', 'acct-delete', 'acct-use-pass', 'acct-use-account', 'acct-move', 'add-member', 'edit-member', 'pick-member-color', 'open-bucket-news', 'bk-heat-day', 'bk-add-day', 'add-bucket', 'edit-bucket', 'thank', 'pick-to', 'thanks-line', 'view-thanks', 'add-note', 'edit-note', 'pick-color', 'add-menu', 'pick-who', 'pick-seg', 'pick-repeat', 'pick-chore-repeat', 'pick-weekday', 'toggle-important', 'peek-note', 'reveal-note', 'open-day', 'add-event', 'add-event-at', 'edit-event', 'add-task', 'edit-task', 'place-search', 'add-expense', 'edit-expense', 'piggy-report', 'print-report', 'add-box', 'open-box', 'edit-box', 'add-box-expense', 'add-fridge', 'edit-fridge', 'edit-shop', 'rc-tick', 'alerts-copy', 'alerts-test']);
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
