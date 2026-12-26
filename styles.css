@@ -2395,3 +2395,58 @@ img.photo-in { animation: photo-in .45s ease-out both; }
 .pick-card.landed { animation: pick-land .45s cubic-bezier(.2, 1.5, .4, 1); }
 @keyframes pick-land { 0% { transform: scale(.96); } 60% { transform: scale(1.02); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .pick-card.landed { animation: none; } }
+
+/* ---------- Phone rows pass, Dec 2026 ----------
+   One row style on phones: plain rows split by thin lines in Calendar, Shopping list, Inventory
+   and Transactions; bucket rows on one line; Calendar filters beside the page title; two faces
+   in one avatar spot. The fridge (900px and up) keeps its layout. */
+.ex-lead { display: contents; }
+.ex-lead > .ex-cat-ico, .love-inline, .cal-filters { display: none; }
+@media (max-width: 899.98px) {
+  .agenda .list, .shop-list, .card .fr-list, .ex-day .list { gap: 0; }
+  .agenda .list .row, .shop-list .fr-row, .card .fr-list .fr-row, .card .fr-list .fr-row.soon, .card .fr-list .fr-row.late, .ex-day .row.expense {
+    background: transparent; border: 0; border-bottom: 1px solid var(--card-border); border-radius: 0; box-shadow: none; padding: 10px 0; }
+  .agenda .list .row:last-child, .shop-list .fr-row:last-child, .card .fr-list .fr-row:last-child, .ex-day .row.expense:last-child { border-bottom: 0; }
+  /* Use soon and past date stay marked by a ring round the item's icon and the coloured date line. */
+  .card .fr-row.soon .fr-ico { box-shadow: inset 0 0 0 2px var(--amber-fg); }
+  .card .fr-row.late .fr-ico { box-shadow: inset 0 0 0 2px var(--imp); }
+
+  /* Transactions: the category icon leads, with a small face for who paid. */
+  .ex-lead { display: block; position: relative; width: 40px; height: 40px; flex: none; }
+  .ex-lead > .ex-cat-ico { display: grid; place-items: center; width: 40px; height: 40px; margin: 0; border-radius: 12px; font-size: 20px; }
+  .ex-lead > .av, .ex-lead > .av-pair { position: absolute; right: -4px; bottom: -4px; z-index: 1; }
+  .row.expense .ex-lead > .av { width: 20px; height: 20px; box-shadow: 0 0 0 2px var(--card); }
+  .row.expense .ex-lead > .av-pair .av { width: 16px; height: 16px; box-shadow: 0 0 0 2px var(--card); }
+  .ex-lead > .av-pair .av + .av { margin-left: -6px; }
+  .row.expense .ex-main b .ex-cat-ico { display: none; }
+
+  /* Bucket rows: who added it, when and the hearts on one line under the title. */
+  .task.bk > .love { display: none; }
+  .love-inline { display: inline; color: var(--rose-fg); font-weight: 500; }
+  .love-inline .heart-ico { vertical-align: -2px; margin-right: 2px; }
+  .task.bk .task-body small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Two people share one 40px spot, so every title starts on the same line. */
+  .row > .av-md { width: 40px; height: 40px; }
+  .row > .av-pair, .card .task > .av-pair { position: relative; display: block; width: 40px; height: 40px; flex: none; }
+  .row > .av-pair .av, .card .task > .av-pair .av { position: absolute; width: 28px; height: 28px; margin: 0; }
+  .row > .av-pair .av:first-child, .card .task > .av-pair .av:first-child { left: 0; top: 0; }
+  .row > .av-pair .av + .av, .card .task > .av-pair .av + .av { right: 0; bottom: 0; box-shadow: 0 0 0 2px var(--card); }
+  .row > .av-pair .av:nth-child(n+3), .card .task > .av-pair .av:nth-child(n+3) { display: none; }
+
+  /* Calendar: whose schedule and Chores sit beside the title; the card has the week, Today and the views. */
+  .cal-title { display: flex; align-items: center; gap: 8px; }
+  .cal-filters { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .cal-filters .seg { display: flex; padding: 3px; }
+  .cal-filters .seg button { display: grid; place-items: center; height: 34px; min-width: 40px; padding: 0 10px; font-size: 14px; }
+  .cal-filters .seg button:has(.av) { padding: 0 4px; }
+  .cal-filters .seg .av { width: 28px; height: 28px; }
+  .cal-filters .chip-toggle { width: 40px; height: 40px; padding: 0; justify-content: center; gap: 0; }
+  .cal-filters .chip-toggle .ico { font-size: 19px; }
+  .cal-bar > .seg.cal-who, .cal-bar > .chip-toggle { display: none; }
+  .cal-bar h2 { order: 1; flex: 1 1 auto; text-align: left; margin-left: 4px; }
+  .cal-bar [data-d="-1"] { order: 0; }
+  .cal-bar [data-action="cal-today"] { order: 2; }
+  .cal-bar [data-d="1"] { order: 3; }
+  .cal-yr { display: none; }
+}
