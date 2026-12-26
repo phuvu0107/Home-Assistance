@@ -1355,6 +1355,16 @@ body.dome-open .tab[data-page="more"] { color: var(--tab-on); }
 .bk-went { display: flex; align-items: center; gap: 6px; margin: 12px 2px 4px; color: var(--text-2); }
 .bk-went b { color: var(--text); font-weight: 500; }
 .bk-went .love { margin-left: auto; }
+/* Where you went: a pin and a quiet box, at check-in and on a done item */
+.bk-where { position: relative; display: block; margin: 0 0 14px; }
+.bk-where > .ico { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-size: 17px; pointer-events: none; }
+.bk-where .input { padding-left: 40px; }
+.bk-where.later { margin: 6px 0 4px; }
+.bk-where.later .input:placeholder-shown { background: transparent; border-style: dashed; }
+.bk-at { color: var(--text-2); }
+.task.bk .task-body small:has(.bk-at) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-at .ico { font-size: .95em; margin: -2px 3px 0 0; color: var(--text-3); }
+.hm-item small { color: var(--text-2); font-size: 12px; }
 .bk-adjust { margin-top: 10px; border-top: 1px solid var(--card-border); padding-top: 6px; }
 .bk-adjust > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 2px; cursor: pointer; font-weight: 500; color: var(--text-2); }
 .bk-adjust > summary::-webkit-details-marker, .bk-kind-fold > summary::-webkit-details-marker { display: none; }

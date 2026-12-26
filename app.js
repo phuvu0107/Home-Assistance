@@ -2315,7 +2315,8 @@ const knownIds = () => new Set([...(state.thanks || []), ...(state.notes || []),
 /* =========================================================
    Bucket list: trips, dinners and places to do together
    ========================================================= */
-// state.bucket items: { id, text, kind, by, at, doneAt, doneBy, from, seen, photo }, synced as b: items.
+// state.bucket items: { id, text, kind, by, at, doneAt, doneBy, from, seen, photo, place }, synced as b: items.
+// place is where you went, typed at check-in or added later on a done item (BUCKET_PLACE_MAX characters).
 // An item is only ticked off by checking in with a picture of it; photo is that picture's id
 // (photos.js). Items ticked off before check-ins existed have no picture and stay done.
 // doneBy is who went (phu, nhi or both); from is who ticked it off, on their own phone or by picking
@@ -2330,6 +2331,10 @@ const BUCKET_KINDS = {
   date: ['🎬', 'Date night', 10], food: ['🍜', 'Food', 10],
 };
 const BUCKET_MAX = 100; // characters; everything shares one synced document
+const BUCKET_PLACE_MAX = 80;
+const cleanPlace = (v) => (v || '').trim().replace(/\s+/g, ' ').slice(0, BUCKET_PLACE_MAX);
+// Where you went leads, since it's what a row runs out of room for: "📍 Kyoto · Dec 3 · Phu & Nhi".
+const withPlace = (b, line) => (b.place ? `<span class="bk-at">${icon('pin')}${esc(b.place)}</span> · ${line}` : line);
 const kindOf = (b) => BUCKET_KINDS[b.kind] || BUCKET_KINDS.do;
 // The app's own line icons for each kind; the emoji above stay in the kind picker.
 const KIND_ICONS = { milestone: 'home', trip: 'plane', learn: 'cap', adventure: 'tent', give: 'gift', place: 'pin', show: 'ticket', do: 'sparkles', cook: 'utensils', date: 'film', food: 'bowl' };
@@ -2359,7 +2364,7 @@ const slides = (items) => `<div class="slides-wrap"><div class="slides${items.le
 
 function bucketRow(b) {
   const done = !!b.doneAt;
-  const sub = done ? `${wentLine(b)} · ${dayLabel(isoDay(new Date(b.doneAt)))}` : `${esc(userOf(b.by)?.name || 'Someone')} · ${ago(b.at)}`;
+  const sub = done ? (b.place ? withPlace(b, `${dayLabel(isoDay(new Date(b.doneAt)))} · ${esc(wentLine(b))}`) : `${esc(wentLine(b))} · ${dayLabel(isoDay(new Date(b.doneAt)))}`) : `${esc(userOf(b.by)?.name || 'Someone')} · ${ago(b.at)}`;
   const lead = b.photo ? `<button class="bk-pic" data-action="view-photo" data-photo-id="${esc(b.photo)}" aria-label="See the check-in picture">${photoImg(b.photo)}${bkPhotos(b).length > 1 ? `<span class="bk-count">${bkPhotos(b).length}</span>` : ''}</button>`
     : kindIcon(b);
   return `<div class="task bk${done ? ' done' : ''}">
@@ -2415,7 +2420,7 @@ function memoryStrip() {
   const lead = pic ? `<span class="memory-pic">${photoImg(pic, 'pl-photo')}</span>` : `<span class="memory-pic">${kindIcon(m.b)}</span>`;
   const open = pic ? `data-action="view-photo" data-photo-id="${esc(pic)}"` : `data-action="edit-bucket" data-id="${m.b.id}"`;
   return `<div class="inbox memory"><div class="inbox-strip memory-strip">
-    <button class="memory-open" ${open}>${lead}<span><small>${icon('clock')} ${m.when}</small><b>${esc(m.b.text)}</b><small>${esc(wentLine(m.b))}</small></span></button>
+    <button class="memory-open" ${open}>${lead}<span><small>${icon('clock')} ${m.when}</small><b>${esc(m.b.text)}</b><small>${withPlace(m.b, esc(wentLine(m.b)))}</small></span></button>
     <button class="btn-round sm" data-action="memory-hide" aria-label="Hide until tomorrow">${icon('x')}</button></div></div>`;
 }
 
@@ -2460,7 +2465,7 @@ function pickHeatDay(iso) {
   $(`#bk-heat [data-day="${iso}"]`)?.classList.add('on');
   const list = bucketDone().filter((b) => isoDay(new Date(b.doneAt)) === iso);
   $('#hm-pick').innerHTML = `<b>${dayLabel(iso)}</b> · ${list.length
-    ? list.map((b) => `<button class="hm-item" data-action="edit-bucket" data-id="${b.id}">${kindOf(b)[0]} ${esc(b.text)}</button>`).join('')
+    ? list.map((b) => `<button class="hm-item" data-action="edit-bucket" data-id="${b.id}">${kindOf(b)[0]} ${esc(b.text)}${b.place ? ` <small>${icon('pin')} ${esc(b.place)}</small>` : ''}</button>`).join('')
     : 'nothing ticked off'}`;
 }
 
@@ -2640,6 +2645,7 @@ function openBucketSheet(b) {
       ${b.photo ? slides(bkPhotos(b).map((id) => `<button class="bk-memory" data-action="view-photo" data-photo-id="${esc(id)}" aria-label="See the check-in picture full screen">${photoImg(id)}</button>`))
         : `<p class="bk-memory none">${kindIcon(b)}<span>Ticked off before check-ins had pictures</span></p>`}
       <p class="bk-went"><b>${esc(wentLine(b))}</b> · ${dayLabel(isoDay(new Date(b.doneAt)))}${loveTag(b)}</p>
+      ${whereField(b.place, true)}
       <details class="bk-adjust"><summary>Edit or remove${icon('chevron', 'chev')}</summary>${fields}</details>`);
     fillPhotos($('#sheet'));
   } else openSheet(`${sheetHead(b ? 'Bucket list' : 'Add to the bucket list', 'sparkles')}${fields}`);
@@ -2680,7 +2686,8 @@ function checkInBucket(b) {
   const from = me() || (userOf(doneBy) ? doneBy : '');
   const share = $('#bk-share')?.getAttribute('aria-checked') === 'true';
   const ids = bucketPics.map((p) => p.id);
-  Object.assign(b, { doneAt: Date.now(), doneBy, photo: ids[0], ...(ids.length > 1 && { photos: ids }), ...(from && { from }) });
+  const place = cleanPlace($('#bk-where')?.value);
+  Object.assign(b, { doneAt: Date.now(), doneBy, photo: ids[0], ...(place && { place }), ...(ids.length > 1 && { photos: ids }), ...(from && { from }) });
   bucketPics.forEach((p) => photos.add(p.id, p.data));
   if (share) shareBucket(b, bucketPics.map((p) => p.data));
   bucketPics = [];
@@ -2692,10 +2699,17 @@ function checkInBucket(b) {
 // The check-in part (pictures, who went, share), shared by the tick sheet and the add sheet's
 // "Done it already". Who went has its own picker id so it doesn't clash with the add sheet's From.
 const checkInFields = () => `<div class="field"><label>Pictures</label><div id="bk-shot">${bkPicHtml()}</div></div>
+    ${whereField('')}
     <div class="field"><label>Who went</label>${whoPicker('both', 'both', 'bk-went')}</div>
     ${members().length > 1 ? `<p class="hint">${me() && otherOf(me()) ? `${esc(userOf(otherOf(me())).name)} gets a note on their screen` : members().length === 2 ? 'The other person gets a note on their screen' : 'Everyone else gets a note on their screen'} unless you went together.</p>` : ''}
     ${account.user ? `<div class="setting-row imp-row"><div><b>Share on Feed</b><div class="hint">Posts the pictures to your household's Feed${social.me?.name ? ` as ${esc(social.me.name)}` : ''}.</div></div>
       <button class="switch" id="bk-share" role="switch" aria-checked="true" data-action="toggle-important"></button></div>` : ''}`;
+// Where you went: optional at check-in, and on a done item it can be filled in or changed any
+// time after, saved as soon as the box loses focus.
+function whereField(place, later = false) {
+  return `<label class="bk-where${later ? ' later' : ''}">${icon('pin')}
+    <input class="input" id="bk-where" aria-label="Where you went" maxlength="${BUCKET_PLACE_MAX}" value="${esc(place || '')}" placeholder="${later ? 'Add where you went' : 'Where did you go? (optional)'}" autocomplete="off" enterkeyhint="done" data-nofocus></label>`;
+}
 const doneNow = () => $('#bk-done-now')?.getAttribute('aria-checked') === 'true';
 // Tapping the tick goes straight to the camera (on phones the picker offers Take photo first). The
 // check-in sheet comes after, with the picture big, Both picked and one Tick it off button.
@@ -5779,7 +5793,7 @@ const actions = {
     if (!text) { toast('Say what it is first'); return; }
     const kind = $('#bk-kind .on')?.dataset.v || 'do';
     const b = state.bucket.find((x) => x.id === el.dataset.id);
-    if (b) Object.assign(b, { text, kind });
+    if (b) { Object.assign(b, { text, kind }); if (b.doneAt && $('#bk-where')) setPlace(b, $('#bk-where').value); }
     else {
       const done = doneNow();
       if (done && !bucketPics.length) { toast('Add a picture to check in'); return; }
@@ -5817,7 +5831,7 @@ const actions = {
     // Putting it back on the list throws the check-in picture away; the next check-in takes a new one.
     const pics = bkPhotos(b).map((id) => [id, photos.peek(id)]);
     pics.forEach(([id]) => photos.drop(id));
-    for (const k of ['doneAt', 'doneBy', 'from', 'seen', 'photo', 'photos']) delete b[k];
+    for (const k of ['doneAt', 'doneBy', 'from', 'seen', 'photo', 'photos', 'place']) delete b[k];
     toast('Back on the list', ['Undo', () => { Object.assign(b, was); pics.forEach(([id, d]) => d && photos.add(id, d)); save(); renderView(); }]);
   },
   'done-bucket': (el) => {
@@ -6463,6 +6477,23 @@ document.addEventListener('change', (e) => {
   attachReceipt(e.target.files[0]);
   e.target.value = '';
 });
+// Where you went, on a done item's sheet: saved when the box loses focus; Enter closes the keyboard.
+function setPlace(b, v) {
+  const place = cleanPlace(v);
+  if ((b.place || '') === place) return false;
+  if (place) b.place = place; else delete b.place;
+  return true;
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'bk-where' || !e.target.closest('.bk-where.later')) return;
+  const id = $('#sheet [data-action="save-bucket"]')?.dataset.id;
+  const b = state.bucket?.find((x) => x.id === id);
+  if (!b || !setPlace(b, e.target.value)) return;
+  e.target.value = b.place || '';
+  save(); renderView();
+  toast(b.place ? `Saved: ${b.place}` : 'Took the place off');
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'bk-where') { e.preventDefault(); e.target.blur(); } });
 document.addEventListener('change', async (e) => {
   if (e.target.id !== 'bk-photo' || !e.target.files[0]) return;
   const files = [...e.target.files];
