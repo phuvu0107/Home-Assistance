@@ -2660,7 +2660,8 @@ function openBucketSheet(b, day = '') {
     </div>`;
   if (b?.doneAt) {
     openSheet(`${sheetHead(esc(b.text), 'sparkles')}
-      ${b.photo ? slides(bkPhotos(b).map((id) => `<button class="bk-memory" data-action="view-photo" data-photo-id="${esc(id)}" aria-label="See the check-in picture full screen">${photoImg(id)}</button>`))
+      ${b.photo ? slides(bkPhotos(b).map((id, i, all) => `<div class="bk-slide"><button class="bk-memory" data-action="view-photo" data-photo-id="${esc(id)}" aria-label="See the check-in picture full screen">${photoImg(id)}</button>
+        ${all.length > 1 ? `<button class="bk-pic-x" data-action="bk-drop-pic" data-id="${b.id}" data-photo-id="${esc(id)}" aria-label="Remove picture ${i + 1} of ${all.length}">${icon('trash')}</button>` : ''}</div>`))
         : `<p class="bk-memory none">${kindIcon(b)}<span>Ticked off before check-ins had pictures</span></p>`}
       <p class="bk-went"><b>${esc(wentLine(b))}</b> · ${dayLabel(isoDay(new Date(b.doneAt)))}${loveTag(b)}</p>
       ${whereField(b.place, true)}
@@ -5848,6 +5849,24 @@ const actions = {
     const b = state.bucket.find((x) => x.id === el.dataset.id);
     if (b) pickBucketPics(() => openBucketTick(b), true);
   },
+  // One picture off a done item; the last one stays, since a check-in always has a picture.
+  'bk-drop-pic': (el) => {
+    const b = state.bucket.find((x) => x.id === el.dataset.id);
+    const id = el.dataset.photoId;
+    const all = b ? bkPhotos(b) : [];
+    if (!b || all.length < 2 || !all.includes(id)) return;
+    const was = { photo: b.photo, photos: b.photos }; const data = photos.peek(id);
+    const left = all.filter((x) => x !== id);
+    b.photo = left[0];
+    if (left.length > 1) b.photos = left; else delete b.photos;
+    photos.drop(id);
+    openBucketSheet(b);
+    toast('Picture removed', ['Undo', () => {
+      Object.assign(b, was); if (!was.photos) delete b.photos;
+      if (data) photos.add(id, data);
+      save(); renderView(); if (!$('#sheet').hidden && $('#sheet').dataset.kind === 'bucket-edit') openBucketSheet(b);
+    }]);
+  },
   'bk-del-pic': (el) => { bucketPics = bucketPics.filter((p) => p.id !== el.dataset.photoId); redrawBucketPics(); },
   'tick-bucket': (el) => {
     const b = state.bucket.find((x) => x.id === el.dataset.id);
@@ -6386,7 +6405,7 @@ const actions = {
 // Actions that only open or edit a sheet don't need the page behind it re-rendered.
 Object.assign(actions, socialActions);
 // Feed redraws itself when its data changes, so its buttons don't redraw the page here.
-const NO_RERENDER = new Set([...Object.keys(socialActions), 'ics-event', 'share-shop', 'bucket-pick', 'bucket-plan', 'open-collage', 'plan-export', 'plan-copy', 'collage-zoom', 'collage-save', 'collage-share', 'collage-post', 'open-plan-day', 'add-plan', 'edit-plan', 'plan-back', 'del-photo', 'bk-del-pic', 'bk-retake', 'bk-done-now', 'view-photo', 'view-receipt', 'del-receipt', 'save-plan', 'del-plan', 'setup-add-row', 'open-join', 'acct-delete', 'acct-use-pass', 'acct-use-account', 'acct-move', 'add-member', 'edit-member', 'pick-member-color', 'open-bucket-news', 'bk-heat-day', 'bk-add-day', 'add-bucket', 'edit-bucket', 'thank', 'pick-to', 'thanks-line', 'view-thanks', 'add-note', 'edit-note', 'pick-color', 'add-menu', 'pick-who', 'pick-seg', 'pick-repeat', 'pick-chore-repeat', 'pick-weekday', 'toggle-important', 'peek-note', 'reveal-note', 'open-day', 'add-event', 'add-event-at', 'edit-event', 'add-task', 'edit-task', 'place-search', 'add-expense', 'edit-expense', 'piggy-report', 'print-report', 'add-box', 'open-box', 'edit-box', 'add-box-expense', 'add-fridge', 'edit-fridge', 'edit-shop', 'rc-tick', 'alerts-copy', 'alerts-test']);
+const NO_RERENDER = new Set([...Object.keys(socialActions), 'ics-event', 'share-shop', 'bucket-pick', 'bucket-plan', 'open-collage', 'plan-export', 'plan-copy', 'collage-zoom', 'collage-save', 'collage-share', 'collage-post', 'open-plan-day', 'add-plan', 'edit-plan', 'plan-back', 'del-photo', 'bk-del-pic', 'bk-drop-pic', 'bk-retake', 'bk-done-now', 'view-photo', 'view-receipt', 'del-receipt', 'save-plan', 'del-plan', 'setup-add-row', 'open-join', 'acct-delete', 'acct-use-pass', 'acct-use-account', 'acct-move', 'add-member', 'edit-member', 'pick-member-color', 'open-bucket-news', 'bk-heat-day', 'bk-add-day', 'add-bucket', 'edit-bucket', 'thank', 'pick-to', 'thanks-line', 'view-thanks', 'add-note', 'edit-note', 'pick-color', 'add-menu', 'pick-who', 'pick-seg', 'pick-repeat', 'pick-chore-repeat', 'pick-weekday', 'toggle-important', 'peek-note', 'reveal-note', 'open-day', 'add-event', 'add-event-at', 'edit-event', 'add-task', 'edit-task', 'place-search', 'add-expense', 'edit-expense', 'piggy-report', 'print-report', 'add-box', 'open-box', 'edit-box', 'add-box-expense', 'add-fridge', 'edit-fridge', 'edit-shop', 'rc-tick', 'alerts-copy', 'alerts-test']);
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
