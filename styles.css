@@ -1374,7 +1374,7 @@ body.dome-open .tab[data-page="more"] { color: var(--tab-on); }
 .collage-face img { width: 40px; height: 40px; object-fit: cover; border-radius: 10px; display: block; }
 .collage-view { min-height: 200px; display: grid; place-items: center; }
 .collage-img { display: block; width: 100%; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: none; cursor: zoom-in; }
-.collage-img img { display: block; width: 100%; max-height: min(62vh, 640px); object-fit: contain; }
+.collage-img img { display: block; width: 100%; height: auto; }
 .bk-went { display: flex; align-items: center; gap: 6px; margin: 12px 2px 4px; color: var(--text-2); }
 .bk-went b { color: var(--text); font-weight: 500; }
 .bk-went .love { margin-left: auto; }

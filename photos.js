@@ -116,24 +116,15 @@ export function createPhotos(sync) {
 // whenever it's opened, so nothing new is stored or synced.
 export const COLLAGE_MAX = 32; // pictures; a busy month keeps each check-in's first picture first
 
-// The grid for n pictures plus the love points square in the middle. On a side with an even
-// number of squares there is no single middle one, so the love points take the two middle squares
-// on that side (a 2×2 block when both are even). Picks the grid with the fewest spare squares,
-// then the most square one, never more than two apart.
+// The grid for n pictures plus the love points square. It is always three across and grows
+// down as a month fills up, so a busy month makes a taller picture rather than smaller squares.
+// The love points take the middle square of the middle row (the upper one of the two middle
+// rows when there is an even number).
+export const COLLAGE_COLS = 3;
 export function collageGrid(n) {
-  let best = null;
-  for (let rows = 1; rows <= 9; rows++) {
-    for (let cols = rows; cols <= rows + 2; cols++) {
-      const span = { cols: cols % 2 ? 1 : 2, rows: rows % 2 ? 1 : 2 };
-      if (span.cols > cols || span.rows > rows) continue;
-      const spare = cols * rows - span.cols * span.rows - n;
-      if (spare < 0) continue;
-      const score = spare * 10 + (cols - rows);
-      if (!best || score < best.score) best = { cols, rows, span, score };
-    }
-  }
-  const { cols, rows, span } = best;
-  return { cols, rows, mid: { col: (cols - span.cols) / 2, row: (rows - span.rows) / 2, ...span } };
+  const cols = COLLAGE_COLS;
+  const rows = Math.max(1, Math.ceil((n + 1) / cols));
+  return { cols, rows, mid: { col: 1, row: Math.floor((rows - 1) / 2), cols: 1, rows: 1 } };
 }
 // Every square of the grid in reading order, as 'pic' or 'spare', leaving out the middle block.
 export function collageCells(n) {
@@ -183,9 +174,8 @@ export async function drawCollage(tiles, { head, love = 0, colors, size = 1080 }
     const s = Math.min(w, hh); const cx = x + w / 2; const top = y + (hh - s) / 2;
     g.fillStyle = colors.sub; box(x, y, w, hh); g.fill();
     g.fillStyle = colors.on; g.textAlign = 'center';
-    g.font = font(600, Math.round(s / 4)); g.fillText('♥', cx, top + s * 0.44);
-    g.font = font(600, Math.round(s / 5.2)); g.fillText(String(love), cx, top + s * 0.7);
-    g.font = font(500, Math.round(s / 12)); g.fillText('love points', cx, top + s * 0.84);
+    g.font = font(600, Math.round(s / 3.4)); g.fillText('♥', cx, top + s * 0.5);
+    g.font = font(600, Math.round(s / 4.4)); g.fillText(String(love), cx, top + s * 0.8);
     g.textAlign = 'left';
   }
 
@@ -194,7 +184,7 @@ export async function drawCollage(tiles, { head, love = 0, colors, size = 1080 }
   for (const sq of collageCells(tiles.length)) {
     const [x, y] = at(sq.col, sq.row);
     g.save(); box(x, y, cell, cell); g.clip();
-    const img = sq.kind === 'pic' ? imgs[i] : null; const t = sq.kind === 'pic' ? tiles[i++] : null;
+    const img = sq.kind === 'pic' ? imgs[i++] : null; // just the pictures, no names on them
     if (img) {
       const s = Math.min(img.width, img.height); // centre crop to a square
       g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, x, y, cell, cell);
@@ -203,17 +193,6 @@ export async function drawCollage(tiles, { head, love = 0, colors, size = 1080 }
       g.fillStyle = colors.sub; g.globalAlpha = 0.3; g.textAlign = 'center';
       g.font = font(600, Math.round(cell / 5)); g.fillText('♥', x + cell / 2, y + cell * 0.6);
       g.globalAlpha = 1; g.textAlign = 'left';
-    }
-    if (img && t.text) { // the item's name on its first picture, on a soft shade so it reads on anything
-      const fs = Math.max(16, Math.round(cell / 11));
-      const grad = g.createLinearGradient(0, y + cell * 0.55, 0, y + cell);
-      grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(0,0,0,.62)');
-      g.fillStyle = grad; g.fillRect(x, y + cell * 0.55, cell, cell * 0.45);
-      g.fillStyle = '#fff'; g.font = font(600, fs);
-      let label = t.text;
-      while (label.length > 1 && g.measureText(label).width > cell - fs * 1.4) label = label.slice(0, -1);
-      if (label !== t.text) label = `${label.trimEnd()}…`;
-      g.fillText(label, x + fs * 0.7, y + cell - fs * 0.8);
     }
     g.restore();
     img?.close?.();
