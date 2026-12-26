@@ -21,7 +21,9 @@ export async function shrink(file, maxSide = MAX_SIDE) {
   for (let i = 0; i < 6; i++) {
     const { w, h } = fitSize(img.width, img.height, side);
     const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
-    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); // see-through parts (a PNG's corners) turn white, not black
+    g.drawImage(img, 0, 0, w, h);
     out = c.toDataURL('image/jpeg', q);
     if (out.length <= MAX_CHARS) break;
     side = Math.round(side * 0.8); q = Math.max(0.5, q - 0.06);
@@ -163,6 +165,8 @@ export async function drawCollage(tiles, { head, love = 0, colors, size = 1080 }
   const font = (w, px) => `${w} ${px}px Archivo, "Segoe UI", system-ui, sans-serif`;
   const at = (col, row) => [pad + col * (cell + gap), band + row * (cell + gap)];
   const box = (x, y, w, hh, r = 14) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, hh, r) : g.rect(x, y, w, hh); };
+  // Rounded corners on the picture itself: outside them stays see-through, so it's saved as a PNG.
+  box(0, 0, size, h, 44); g.clip();
   g.fillStyle = colors.bg; g.fillRect(0, 0, size, h);
   g.fillStyle = colors.ink; g.font = font(600, 52); g.textBaseline = 'alphabetic';
   g.fillText(head, pad + 4, 76);
@@ -197,5 +201,5 @@ export async function drawCollage(tiles, { head, love = 0, colors, size = 1080 }
     g.restore();
     img?.close?.();
   }
-  return c.toDataURL('image/jpeg', 0.86);
+  return c.toDataURL('image/png');
 }

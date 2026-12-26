@@ -2599,12 +2599,12 @@ async function openCollage(key) {
   collage.data = data;
   // Built now so Save and Share can open the share sheet straight from the tap: iPhone Safari
   // refuses navigator.share once the tap is a moment old.
-  collage.file = new File([await (await fetch(data)).blob()], collageFile(), { type: 'image/jpeg' });
+  collage.file = new File([await (await fetch(data)).blob()], collageFile(), { type: 'image/png' });
   if (collage?.key !== key) return;
   $('#collage-view').innerHTML = `<button class="collage-img" data-action="collage-zoom" aria-label="See the collage full screen"><img alt="${esc(monthName(key))} bucket list collage" src="${data}"></button>`;
   document.querySelectorAll('#sheet [data-action^="collage-"]').forEach((b) => { b.disabled = false; });
 }
-const collageFile = () => `bucket-list-${collage.key}.jpg`;
+const collageFile = () => `bucket-list-${collage.key}.png`;
 function downloadCollage() {
   const a = Object.assign(document.createElement('a'), { href: collage.data, download: collageFile() });
   document.body.append(a); a.click(); a.remove();
