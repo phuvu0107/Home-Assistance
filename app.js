@@ -2470,26 +2470,39 @@ function pickHeatDay(iso) {
 }
 
 // The Bucket list page: everything still to do, kind by kind, then everything done.
+// The Bucket list page leads with what you've done: love points, the heat map and a wall of
+// check-in pictures. The collages follow, and the to-do list sits underneath, folded away
+// until opened (this screen remembers whether it was left open).
+const BK_TODO_OPEN = 'home-dashboard.bk-todo-open.v1';
+// One square on the wall: the first check-in picture, or the kind's icon for older ticks.
+function bucketTile(b) {
+  const pics = bkPhotos(b);
+  const when = dayLabel(isoDay(new Date(b.doneAt)));
+  return `<button class="bk-tile${pics.length ? '' : ' none'}" data-action="edit-bucket" data-id="${b.id}" aria-label="${esc(`${b.text}, ${when}`)}">
+    ${pics.length ? photoImg(pics[0]) : kindIcon(b)}${pics.length > 1 ? `<span class="bk-count">${pics.length}</span>` : ''}
+    <span class="bk-cap"><b>${esc(b.text)}</b><small>${b.place ? `${icon('pin')}${esc(b.place)}` : when}</small></span></button>`;
+}
 views.bucket = () => {
   const open = bucketOpen(); const done = bucketDone();
   const groups = Object.entries(BUCKET_KINDS).map(([k, [e, l, n]]) => [e, `${l} · ${heartIco()}${n} each`, open.filter((b) => kindOf(b) === BUCKET_KINDS[k])]).filter(([, , list]) => list.length);
   const toEarn = open.reduce((n, b) => n + loveOf(b), 0);
+  const todoOpen = readLocal(BK_TODO_OPEN) === '1' || !done.length;
   return `<div class="section-title">Bucket list<span class="spacer"></span><span class="hint">${open.length} to do · ${done.length} done</span></div>
   <div class="bk-page">
-    <div class="card">
-      <div class="card-head">${icon('sparkles')}<h2>To do</h2>${toEarn ? `<span class="hint">${heartIco()}${toEarn} to earn</span>` : ''}
-        ${open.length > 1 ? `<span class="spacer"></span><button class="btn-round sm bk-roll" data-action="bucket-pick" aria-label="Pick one for us" title="Pick one for us">${icon('dice')}</button>` : ''}</div>
+    <div class="card bk-memories">
+      <div class="love-total"><b>${heartIco()}${lovePoints()}</b><span>love points earned together</span></div>
+      ${done.length ? bucketHeat(done) : ''}
+      ${done.length ? `<div class="card-head bk-wall-head">${icon('camera')}<h2>What we did</h2><span class="hint">${done.length}</span></div>
+      <div class="bk-wall">${done.map(bucketTile).join('')}</div>` : '<p class="empty-line">Nothing ticked off yet. Each thing you do lands here with its picture.</p>'}
+    </div>
+    ${collageCard()}
+    <details class="card bk-todo" id="bk-todo"${todoOpen ? ' open' : ''}>
+      <summary class="card-head">${icon('sparkles')}<h2>To do</h2><span class="hint">${open.length}${toEarn ? ` · ${heartIco()}${toEarn} to earn` : ''}</span><span class="spacer"></span>
+        ${open.length > 1 ? `<button class="btn-round sm bk-roll" data-action="bucket-pick" aria-label="Pick one for us" title="Pick one for us">${icon('dice')}</button>` : ''}${icon('chevron', 'chev')}</summary>
       ${groups.map(([e, l, list]) => `<h3 class="bk-group">${l}</h3><div class="task-list">${list.map(bucketRow).join('')}</div>`).join('')
         || '<p class="empty-line">Nothing on the list yet. Add a trip, a dinner or a place you want to go together.</p>'}
       <button class="add-task" data-action="add-bucket">${icon('plus')} Add to the list</button>
-    </div>
-    <div class="card">
-      <div class="love-total"><b>${heartIco()}${lovePoints()}</b><span>love points earned together</span></div>
-      <div class="card-head">${icon('check')}<h2>Done</h2></div>
-      ${done.length ? bucketHeat(done) : ''}
-      <div class="task-list">${done.map(bucketRow).join('') || '<p class="empty-line">Nothing ticked off yet.</p>'}</div>
-    </div>
-    ${collageCard()}
+    </details>
   </div>`;
 };
 
@@ -2641,6 +2654,7 @@ function openBucketSheet(b, day = '') {
     ${b ? `<p class="hint">Added by ${esc(userOf(b.by)?.name || 'someone')} ${ago(b.at)}${b.doneAt ? ` · done ${dayLabel(isoDay(new Date(b.doneAt)))}, ${wentLine(b).toLowerCase()}` : ''}</p>` : ''}
     <div class="sheet-actions">
       ${b ? `<button class="btn danger" data-action="del-bucket" data-id="${b.id}">${icon('trash')} Remove</button><span class="spacer"></span>` : ''}
+      ${b?.doneAt ? `<button class="btn ghost" data-action="tick-bucket" data-id="${b.id}">Put back on the list</button>` : ''}
       ${b?.doneAt ? '' : '<button class="btn ghost" data-action="close-sheet">Cancel</button>'}
       <button class="btn" data-action="save-bucket" data-id="${b?.id || ''}">${b ? 'Save' : 'Add'}</button>
     </div>`;
@@ -5839,6 +5853,7 @@ const actions = {
     const b = state.bucket.find((x) => x.id === el.dataset.id);
     if (!b) return;
     if (!b.doneAt) { bucketPics = []; pickBucketPics(() => openBucketTick(b)); return; }
+    if (el.closest('#sheet')) closeSheet();
     const was = { ...b };
     // Putting it back on the list throws the check-in picture away; the next check-in takes a new one.
     const pics = bkPhotos(b).map((id) => [id, photos.peek(id)]);
@@ -6385,6 +6400,8 @@ document.addEventListener('click', (e) => {
   const name = el?.dataset.action;
   const fn = actions[name];
   if (!fn) { if (closeReact) renderView(); return; }
+  // The dice sits in the To do fold's header; tapping it shouldn't open or close the fold.
+  if (el.closest('#bk-todo > summary')) e.preventDefault();
   // A tap inside a pop-up that shows or hides fields lets the panel ease to its new height.
   if (el.closest('#sheet')) morphSheet(() => fn(el, e)); else fn(el, e);
   save();
@@ -6454,6 +6471,7 @@ document.addEventListener('keydown', (e) => {
 }, true);
 document.addEventListener('scroll', closePeek, true);
 document.addEventListener('toggle', (e) => {
+  if (e.target.id === 'bk-todo') writeLocal(BK_TODO_OPEN, e.target.open ? '1' : '');
   const c = e.target.closest?.('.conn');
   if (c && e.target === c) openConn = c.open ? c.dataset.conn : (openConn === c.dataset.conn ? null : openConn);
 }, true);
