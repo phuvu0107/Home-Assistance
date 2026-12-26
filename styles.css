@@ -1373,8 +1373,8 @@ body.dome-open .tab[data-page="more"] { color: var(--tab-on); }
 .collage-thumbs img { width: 26px; height: 26px; object-fit: cover; border-radius: 6px; background: var(--card); }
 .collage-face img { width: 40px; height: 40px; object-fit: cover; border-radius: 10px; display: block; }
 .collage-view { min-height: 200px; display: grid; place-items: center; }
-.collage-img { display: block; width: 100%; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: none; cursor: zoom-in; }
-.collage-img img { display: block; width: 100%; height: auto; }
+.collage-img { display: block; width: 100%; padding: 4px; border: 0; border-radius: 16px; overflow: visible; background: none; cursor: zoom-in; }
+.collage-img img { display: block; width: 100%; height: auto; filter: drop-shadow(0 2px 10px rgb(0 0 0 / .14)); }
 .bk-went { display: flex; align-items: center; gap: 6px; margin: 12px 2px 4px; color: var(--text-2); }
 .bk-went b { color: var(--text); font-weight: 500; }
 .bk-went .love { margin-left: auto; }
