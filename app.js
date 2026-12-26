@@ -1695,14 +1695,19 @@ function calTitle() {
   const e = addDays(s, calView() === 'week' ? weekSpan() - 1 : 6);
   const mon = (d) => d.toLocaleDateString([], { month: 'short' });
   const endPart = s.getMonth() === e.getMonth() ? e.getDate() : `${mon(e)} ${e.getDate()}`;
-  return `${mon(s)} ${s.getDate()} – ${endPart}, ${e.getFullYear()}`;
+  return `${mon(s)} ${s.getDate()} – ${endPart}<span class="cal-yr">, ${e.getFullYear()}</span>`;
 }
 
 const CAL_VIEWS = { agenda: 'List', week: 'Week', month: 'Month', trip: 'Itinerary' };
 views.calendar = () => {
   wantArchive(isoDay(addDays(calCursor, -42)), isoDay(addDays(calCursor, 42)));
   const v = calView();
-  return `<div class="section-title cal-title">Calendar</div>
+  // Phones show whose schedule and Chores beside the page title, so the card keeps one row of controls.
+  const filters = v === 'trip' ? '' : `<div class="seg cal-who" role="group" aria-label="Whose schedule">${[['', 'Everyone'], ...members().map((u) => [u.id, u.name])].map(([id, l]) => `<button class="${calWho() === id ? 'on' : ''}" data-action="cal-who" data-who="${id}" aria-pressed="${calWho() === id}">${l}</button>`).join('')}</div>
+      <button class="chip-toggle${calChores() ? ' on' : ''}" data-action="cal-chores" aria-pressed="${calChores()}" aria-label="Chores">${icon('checkSquare')} Chores</button>`;
+  const faces = v === 'trip' ? '' : `<span class="cal-filters"><button class="chip-toggle${calChores() ? ' on' : ''}" data-action="cal-chores" aria-pressed="${calChores()}" aria-label="Show chores">${icon('checkSquare')}</button>
+    <span class="seg cal-who" role="group" aria-label="Whose schedule">${[['', null], ...members().map((u) => [u.id, u])].map(([id, u]) => `<button class="${calWho() === id ? 'on' : ''}" data-action="cal-who" data-who="${id}" aria-pressed="${calWho() === id}" aria-label="${u ? esc(u.name) : 'Everyone'}">${u ? avatarImg(u, 'sm') : 'All'}</button>`).join('')}</span></span>`;
+  return `<div class="section-title cal-title">Calendar${faces}</div>
   <div class="card cal-card">
     <div class="cal-bar${v === 'trip' ? ' trip' : ''}">
       <button class="btn-round" data-action="cal-move" data-d="-1" aria-label="Previous">${icon('chevronLeft')}</button>
@@ -1710,8 +1715,7 @@ views.calendar = () => {
       <h2>${calTitle()}</h2>
       <button class="btn ghost sm" data-action="cal-today">Today</button>
       <span class="spacer"></span>
-      ${v === 'trip' ? '' : `<div class="seg cal-who" role="group" aria-label="Whose schedule">${[['', 'Everyone'], ...members().map((u) => [u.id, u.name])].map(([id, l]) => `<button class="${calWho() === id ? 'on' : ''}" data-action="cal-who" data-who="${id}" aria-pressed="${calWho() === id}">${l}</button>`).join('')}</div>
-      <button class="chip-toggle${calChores() ? ' on' : ''}" data-action="cal-chores" aria-pressed="${calChores()}" aria-label="Chores">${icon('checkSquare')} Chores</button>`}
+      ${filters}
       <div class="seg">${Object.entries(CAL_VIEWS).map(([x, l]) => `<button class="${v === x ? 'on' : ''}" data-action="cal-view" data-v="${x}">${x === 'week' && narrowWeek() ? '3 days' : l}</button>`).join('')}</div>
     </div>
     <div class="cal-body">${v === 'trip' ? itineraryView() : v === 'month' ? monthView() : v === 'agenda' ? agendaView() : weekView()}</div>
@@ -2355,12 +2359,12 @@ const slides = (items) => `<div class="slides-wrap"><div class="slides${items.le
 
 function bucketRow(b) {
   const done = !!b.doneAt;
-  const sub = done ? `${wentLine(b)} · ${dayLabel(isoDay(new Date(b.doneAt)))}` : `Added by ${esc(userOf(b.by)?.name || 'someone')} ${ago(b.at)}`;
+  const sub = done ? `${wentLine(b)} · ${dayLabel(isoDay(new Date(b.doneAt)))}` : `${esc(userOf(b.by)?.name || 'Someone')} · ${ago(b.at)}`;
   const lead = b.photo ? `<button class="bk-pic" data-action="view-photo" data-photo-id="${esc(b.photo)}" aria-label="See the check-in picture">${photoImg(b.photo)}${bkPhotos(b).length > 1 ? `<span class="bk-count">${bkPhotos(b).length}</span>` : ''}</button>`
     : kindIcon(b);
   return `<div class="task bk${done ? ' done' : ''}">
     ${lead}
-    <button class="task-body" data-action="edit-bucket" data-id="${b.id}"><b>${esc(b.text)}</b><small>${sub}</small></button>
+    <button class="task-body" data-action="edit-bucket" data-id="${b.id}"><b>${esc(b.text)}</b><small>${sub}<span class="love-inline"> · ${heartIco()}${loveOf(b)}</span></small></button>
     ${loveTag(b)}
     <button class="check ${done ? 'on' : ''}" data-action="tick-bucket" data-id="${b.id}" aria-label="${done ? 'Put back on the list' : 'Check in'}: ${esc(b.text)}" aria-pressed="${done}">${icon('check')}</button>
   </div>`;
@@ -3886,8 +3890,9 @@ function expenseRow(x, showSplit, hideBox) {
   const forOther = paidForOther(x) && userOf(x.for);
   const note = both ? `Each paid ${members().length === 2 ? 'half' : 'a share'}` : x.split ? (showSplit ? `${fmtCash(x.amount / Math.max(1, members().length))} each` : 'Split')
     : forOther ? (showSplit ? `<span class="ex-owe">${esc(forOther.name)} owes ${fmtCash(x.amount)}</span>` : '') : `Just ${u?.name}`;
+  // Phones lead with the category icon and a small face for who paid; the fridge keeps the face first.
   return `<button class="row expense" data-action="edit-expense" data-id="${x.id}">
-    ${avatar(x.paidBy, 'md')}
+    <span class="ex-lead">${avatar(x.paidBy, 'md')}${catIcon(expenseCat(x))}</span>
     <span class="ex-main"><b>${catIcon(expenseCat(x))}${esc(x.title)}</b><small>${both ? `${everyoneLabel()} paid` : forOther ? `${u?.name} paid for ${esc(forOther.name)}` : `${u?.name} paid`}${note ? ` · ${note}` : ''}${!hideBox && boxOf(x) ? ` · ${esc(boxOf(x).name)}` : ''}</small></span>
     ${x.receipt ? `<span class="ex-receipt" aria-label="Has a receipt">${icon('receipt')}</span>` : ''}
     <span class="ex-amt">${fmtCash(x.amount)}</span></button>`;
