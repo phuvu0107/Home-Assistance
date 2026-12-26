@@ -1324,6 +1324,14 @@ body.dome-open .tab[data-page="more"] { color: var(--tab-on); }
 .bk-cap b { font-size: 14px; font-weight: 500; }
 .bk-cap small { font-size: 12px; opacity: .88; }
 .bk-cap small .ico { margin: -2px 3px 0 0; }
+/* Home: this month's check-ins in one row that slides sideways */
+.bk-reel-card { margin-bottom: 16px; }
+.bk-reel { display: grid; grid-auto-flow: column; grid-auto-columns: 112px; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -4px; padding: 0 4px; overscroll-behavior-x: contain; }
+.bk-reel::-webkit-scrollbar { display: none; }
+.bk-reel .bk-tile { scroll-snap-align: start; }
+.bk-reel .bk-cap b { font-size: 13px; }
+.bk-reel .bk-cap small { font-size: 11px; }
+@media (min-width: 900px) { .bk-reel { grid-auto-columns: 168px; } }
 /* To do, folded under the memories */
 .bk-todo > summary { list-style: none; cursor: pointer; margin-bottom: 0; }
 .bk-todo > summary::-webkit-details-marker { display: none; }
